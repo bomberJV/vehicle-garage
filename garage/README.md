@@ -41,6 +41,7 @@ The 1998 and 2023 Porsche Cabriolets have different spoiler assemblies. The 993 
 - Orbit, elevation, zoom, and assembly inspection across the collection. The G500, F-350 XLT, C63 AMG, HR-V, 325Ci, two 911 Cabriolets and S 1000 RR also have road-vehicle build sheets.
 - Seven paint presets, a full RGB picker, hex entry and named colors saved in this browser. The Customize tab previews sourced wheel faces and compatible accessories on the cars, pickup and S 1000 RR. Choosing a replacement wheel adds a set to the build sheet for a quote. References identifies the evidence behind each vehicle, from museum photographs to factory exploded plates and public 3D assets.
 - Pointer/touch dragging, keyboard views, clickable part hotspots, explicit viewpoint buttons, and optional rotation. On phones and other touch screens a zoom slider sits at the view's right edge.
+- **Full screen** fills the screen with the view and keeps the whole garage within reach: a drawer (a bottom sheet on phones) holds Inspector, Vehicles, Build, Parts and Saved, and the view controls, cross-section, motion and selection tools float over the view. Escape deselects a part first, then leaves full screen. Without the browser's Fullscreen API (iPhone Safari) the same layout fills the window. A link with `full=1` opens in full screen.
 - Curated parts and services link to the relevant supplier. Each entry identifies whether the link is a product page, vehicle search, catalog or request for a quote.
 - Vehicle-specific product filtering; mutually exclusive tire sets; prices multiplied by explicit quantities.
 - Dated source-price snapshots and user-entered **full-line totals**, with unpriced lines explicitly excluded and labeled incomplete. Separate labor/other and paint/wrap allowances.
@@ -77,6 +78,7 @@ Nothing is purchased by this app. External links open supplier pages; no affilia
 - `model.js`: pure validated state and accounting functions.
 - `render.js`: original low-polygon geometry and Canvas projection.
 - `app.js`: interaction, safe DOM construction, saved plans and file exports.
+- `full-screen.js`: the full-screen layout; moves the page's own controls into its panels and puts them back on exit.
 - `app.css` / `index.html`: responsive interface.
 - `SOURCES.md`: evidence and pricing scope.
 

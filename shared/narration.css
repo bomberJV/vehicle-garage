@@ -14,8 +14,14 @@ button.listen-button.listen-panel{align-self:start;flex:0 0 auto}
 .listen-card-frame:has(.paper-row)>button.listen-card{color:#283526;background:#e0e7d4}
 .listen-card-frame:has(.paper-row){display:block}
 .listen-status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:90;max-width:80vw;padding:.7rem 1rem;border:1px solid #647258;background:#1a231d;color:#f0f3e9;border-radius:5px;font:14px/1.45 system-ui}
+.listen-prompt{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:91;width:min(30rem,calc(100vw - 28px));box-sizing:border-box;padding:.85rem 1rem;border:1px solid #647258;background:#1a231d;color:#f0f3e9;border-radius:5px;font:14px/1.45 system-ui;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.listen-prompt p{margin:0 0 .7rem}
+.listen-prompt div{display:flex;flex-wrap:wrap;gap:.5rem}
+.listen-prompt button{min-height:2.25rem;padding:.35rem .9rem;border:1px solid #647258;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.listen-prompt button:first-child{background:#e0e7d4;border-color:#e0e7d4;color:#1a231d;font-weight:600}
+.listen-prompt button:focus-visible{outline:2px solid #e0e7d4;outline-offset:2px}
 @media(pointer:coarse){button.listen-button{min-width:28px;width:28px;min-height:28px;height:28px}}
-@media print{.listen-button,.listen-status{display:none!important}}
+@media print{.listen-button,.listen-status,.listen-prompt{display:none!important}}
 .inspection-readout [data-listening],.studio-top [data-listening]{pointer-events:auto}
 
 .inspection-readout #hover-detail{color:#afbeb0;margin-top:3px;font-size:12px}

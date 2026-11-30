@@ -263,7 +263,6 @@ main{padding-top:30px}.opening{align-items:flex-start;margin-bottom:20px}.openin
 
 .component-geometry{border-left:2px solid var(--line,#62715c);padding:3px 0 3px 10px;margin:10px 0}.component-geometry strong{font-size:.84rem}.component-geometry p{margin:5px 0;font-size:.84rem}.component-geometry a{display:inline-block;font-size:.8rem;margin:3px 12px 2px 0}
 .inline-geometry{display:inline-block;padding:6px 0;font-size:12px;margin-left:10px}
-html.garage-expanded{overflow:hidden}.workbench.expanded{position:fixed;inset:0;z-index:1000;margin:0;width:auto;max-width:none;height:100dvh;padding:12px;background:var(--bg);overflow:hidden;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr);align-items:stretch;gap:14px}.workbench.expanded .visual-column{position:static;top:auto;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;padding-top:0}.workbench.expanded .studio{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}.workbench.expanded #vehicle-canvas{flex:1 1 auto;height:auto!important;min-height:200px}.workbench.expanded .inspection-legend,.workbench.expanded .visual-references,.workbench.expanded .interaction-hint{display:none}.workbench.expanded .inspector{min-height:0;overflow:auto}@media(max-width:850px){.workbench.expanded{grid-template-columns:1fr;grid-template-rows:minmax(0,2fr) minmax(0,1fr);padding:6px;gap:6px}}
 /* Zoom slider: touch screens have no wheel or plus and minus keys, so the view gets a slider at its right edge. */
 .canvas-frame{position:relative}
 .zoom-slider{display:none}
@@ -273,6 +272,145 @@ html.garage-expanded{overflow:hidden}.workbench.expanded{position:fixed;inset:0;
  .zoom-slider output{font-size:10px;color:#c2cdbf;font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
 }
 @media(max-width:540px){.zoom-slider input{width:84px;margin:28px -28px}.zoom-slider{right:4px;padding:4px 2px;gap:1px}}
-.workbench.expanded .canvas-frame{flex:1 1 auto;display:flex;flex-direction:column;min-height:200px}
-.workbench.expanded .canvas-frame #vehicle-canvas{min-height:0}
-@media(max-width:540px){.workbench.expanded .zoom-slider input{width:120px;margin:46px -46px}}
+
+/* Full screen (full-screen.js). The view fills the screen edge to edge; the page's sections move
+   into a drawer beside it, or into a bottom sheet above a tab bar on portrait screens. The page
+   behind is hidden, so nothing scrolls under the view. */
+html.garage-full,html.garage-full body{overflow:hidden;overscroll-behavior:none}
+html.garage-full body>:is(header,nav,footer,.skip-link),html.garage-full main>:not(#workbench){display:none}
+html.garage-full .listen-status:not(:empty){z-index:1100}
+#workbench.is-full{
+ --sa-t:env(safe-area-inset-top,0px);--sa-r:env(safe-area-inset-right,0px);--sa-b:env(safe-area-inset-bottom,0px);--sa-l:env(safe-area-inset-left,0px);
+ --full-drawer:min(400px,max(320px,40vw));--full-glass:#111915eb;--full-edge:#4b5a50;
+ position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:block;width:auto;max-width:none;margin:0;padding:0;overflow:hidden;background:#18201c}
+@supports(height:100dvh){#workbench.is-full{bottom:auto;height:100dvh}}
+#workbench.is-full .visual-column{position:absolute;top:0;right:0;bottom:0;left:0;z-index:auto;display:block;min-height:0;margin:0;padding:0;background:none;overflow:hidden;container:full-stage/inline-size}
+#workbench.is-full.full-open .visual-column{right:var(--full-drawer);--sa-r:0px}
+#workbench.is-full .studio{position:absolute;inset:0;border:0;border-radius:0;box-shadow:none;overflow:hidden}
+#workbench.is-full .canvas-frame{position:absolute;inset:0}
+#workbench.is-full #vehicle-canvas{width:100%;height:100%;min-height:0}
+#workbench.is-full .studio-top{position:absolute;z-index:2;top:calc(14px + var(--sa-t));left:calc(18px + var(--sa-l));right:auto;max-width:calc(100% - 300px);margin:0;padding:0;background:none;pointer-events:none}
+#workbench.is-full .studio-top h2{margin:2px 0 0}
+
+/* The zoom slider stays at the view's right edge on every screen in full screen. */
+#workbench.is-full .zoom-slider{display:flex;flex-direction:column;align-items:center;gap:3px;position:absolute;right:calc(8px + var(--sa-r));top:50%;transform:translateY(-50%);z-index:2;padding:6px 3px;border-radius:999px;background:#101712b8;border:1px solid #4a575066;font:12px/1 var(--mono,monospace);color:#dfe8d4;user-select:none;-webkit-user-select:none}
+#workbench.is-full .zoom-slider input{width:120px;height:28px;margin:46px -46px;transform:rotate(-90deg);accent-color:var(--garage-accent);cursor:pointer;touch-action:none}
+#workbench.is-full .zoom-slider output{font-size:10px;color:#c2cdbf;font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
+
+/* The way out, and the panel switch, at the view's top right. */
+#workbench .full-bar{position:absolute;z-index:3;top:calc(12px + var(--sa-t));right:calc(12px + var(--sa-r));display:flex;gap:8px}
+#workbench .full-bar button{min-height:38px;padding:7px 13px;font-size:13px;border-radius:6px;background:var(--full-glass);border-color:var(--full-edge);white-space:nowrap}
+#workbench .full-bar .full-exit{border-color:#a9bd7b;color:#e7f2c4}
+#workbench .full-bar .full-exit:hover{background:#dceaa2;color:#182118}
+.full-exit span[aria-hidden]{font-size:16px;line-height:1}
+
+/* Selection tools, motion and the view toolbar float at the bottom of the view. */
+#workbench .full-dock{position:absolute;z-index:3;left:calc(12px + var(--sa-l));right:calc(56px + var(--sa-r));bottom:calc(36px + var(--sa-b));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#workbench .full-dock>*{pointer-events:auto;max-width:100%;box-shadow:0 10px 30px #0007}
+#workbench .full-toolbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:6px;background:var(--full-glass);border:1px solid var(--full-edge);border-radius:8px}
+/* A touch screen swipes one row of controls; a mouse gets a second row instead of a hidden scroll. */
+@media(pointer:coarse){#workbench .full-toolbar{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}#workbench .full-toolbar::-webkit-scrollbar{display:none}}
+#workbench.is-full .studio-controls{display:contents}
+#workbench.is-full .studio-controls .view-buttons{flex:none;flex-wrap:nowrap;gap:4px}
+#workbench.is-full .studio-controls .view-buttons+.view-buttons{padding-left:6px;border-left:1px solid var(--full-edge)}
+#workbench.is-full .studio-controls .view-buttons button{flex:none;min-width:40px;min-height:36px;padding:6px 10px;font-size:12px;white-space:nowrap}
+#workbench.is-full #expand-view{display:none}
+#workbench.is-full .full-toolbar #section-tools{flex:none;margin:0;padding:0 0 0 6px;border:0;border-left:1px solid var(--full-edge);border-radius:0;background:none}
+#workbench.is-full #section-tools>summary{display:flex;align-items:center;gap:6px;min-height:36px;padding:6px 11px;border:1px solid #56645b;border-radius:4px;font-size:12px;white-space:nowrap;list-style:none}
+#workbench.is-full #section-tools>summary::-webkit-details-marker{display:none}
+#workbench.is-full #section-tools[open]>summary{background:#dceaa2;color:#1c281c;border-color:#dceaa2}
+#workbench.is-full #section-tools .section-controls{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(620px,100%);padding:12px;background:var(--full-glass);border:1px solid var(--full-edge);border-radius:8px;box-shadow:0 10px 30px #0007}
+#workbench.is-full .full-dock .mechanism-controls{width:min(600px,100%);margin:0;padding:8px 12px;background:var(--full-glass);border-color:var(--full-edge);border-radius:8px}
+#workbench.is-full .full-dock .mechanism-controls p{font-size:12px;line-height:1.5}
+#workbench.is-full .full-dock .selection-tools{position:static;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;width:auto;margin:0;padding:8px 10px;background:var(--full-glass);border-color:var(--full-edge);border-radius:8px}
+#workbench.is-full .full-dock .selection-label{flex:none;max-width:240px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workbench.is-full .full-dock :is(.selection-actions,.selection-nudge){flex:none;margin:0}
+#workbench.is-full .full-dock .selection-tools button{flex:none;min-height:34px;padding:5px 10px;font-size:12px;border-radius:4px;white-space:nowrap}
+
+/* The drawer: panel tabs, then the open panel, which scrolls on its own. */
+#workbench .full-drawer{position:absolute;z-index:4;top:0;right:0;bottom:0;width:var(--full-drawer);display:flex;flex-direction:column;padding:var(--sa-t) var(--sa-r) var(--sa-b) 0;background:#151c18;border-left:1px solid var(--line)}
+#workbench.is-full:not(.full-open) .full-drawer{display:none}
+#workbench .full-sheet-toggle{display:none}
+#workbench .full-tabs{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#workbench .full-tabs button{flex:1 1 auto;min-width:0;min-height:36px;padding:6px;font-size:13px;border:1px solid transparent;border-radius:4px;background:transparent;color:#c2cdbd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workbench .full-tabs button[aria-selected=true]{background:#dce9ab;color:#1d291a;border-color:#dce9ab;font-weight:600}
+#workbench .full-panels{position:relative;flex:1;min-height:0}
+#workbench .full-panel{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 18px 28px;scrollbar-width:thin}
+#workbench .full-panel[data-panel=inspector]{padding:0;overflow:hidden}
+#workbench.is-full .inspector{height:100%;max-height:none;margin:0;padding:16px 18px 28px;border:0;border-radius:0;background:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#workbench .full-notes{margin-top:22px;padding-top:14px;border-top:1px solid #405045}
+#workbench .full-notes .interaction-hint{display:block;margin:10px 0 0}
+#workbench .full-notes .interaction-hint span{display:block;margin-top:4px}
+
+/* The page's sections, fitted to the drawer. */
+#workbench .full-panel .collection-picker{grid-template-columns:1fr;gap:10px;margin:0 0 6px}
+#workbench .full-panel .collection-categories button{flex:1 1 auto;min-width:0}
+#workbench .full-panel .collection-filter{justify-content:space-between}
+#workbench .full-panel .collection-filter select{flex:1;min-width:0;max-width:none}
+#workbench .full-panel .collection-picker .vehicle-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:min(46dvh,430px)}
+#workbench .full-panel .collection-picker .vehicle-choice{min-width:0}
+#workbench .full-panel .exhibit-facts{grid-template-columns:1fr;gap:14px;margin:14px 0 0;padding:16px 0}
+#workbench .full-panel .visual-references{margin:12px 0}
+#workbench .full-panel .scope{margin-top:14px}
+#workbench .full-panel .scope-grid{grid-template-columns:1fr;gap:10px}
+#workbench .full-panel .appearance-section{max-width:none;margin:0}
+#workbench .full-panel .presets{margin:0 0 14px}
+#workbench .full-panel .build-plan-panel{margin:14px 0 0;padding:0 14px}
+#workbench .full-panel .build-sheet{max-width:none;padding:18px}
+#workbench .full-panel .sheet-actions{grid-template-columns:1fr}
+#workbench .full-panel .selected-parts{display:block}
+#workbench .full-panel :is(.parts-section,.saved-section){margin:0;padding:0;border:0}
+#workbench .full-panel .section-heading{display:block;margin-bottom:14px}
+#workbench .full-panel .section-heading h2{font-size:24px;margin:0 0 6px}
+#workbench .full-panel .catalog-toolbar{display:block}
+#workbench .full-panel .category-tabs{max-width:none}
+#workbench .full-panel .search-label{display:block;margin-top:10px}
+#workbench .full-panel .search-label input{width:100%;min-width:0}
+#workbench .full-panel :is(.parts-grid,.saved-builds){grid-template-columns:1fr}
+
+/* A narrow view (a phone, or the drawer beside a small screen) keeps the title and controls compact. */
+@container full-stage (max-width:620px){
+ #workbench.is-full .studio-top{top:calc(10px + var(--sa-t));left:calc(12px + var(--sa-l));max-width:calc(100% - 190px)}
+ #workbench.is-full .studio-top h2{font-size:17px;line-height:1.2}
+ #workbench.is-full .studio-top .mono{font-size:9px}
+ #workbench .full-bar{top:calc(8px + var(--sa-t));right:calc(8px + var(--sa-r));gap:6px}
+ #workbench .full-bar button{min-height:34px;padding:5px 10px;font-size:12px}
+ #workbench .full-bar .full-more{display:none}
+ #workbench .full-dock{left:calc(8px + var(--sa-l));right:calc(48px + var(--sa-r));bottom:calc(30px + var(--sa-b));gap:6px}
+ #workbench.is-full .studio-controls .view-buttons button{min-width:34px;min-height:34px;padding:5px 8px}
+ #workbench.is-full #section-tools>summary{min-height:34px;padding:5px 9px}
+ #workbench.is-full .full-dock .selection-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 8px}
+ #workbench.is-full .full-dock .selection-actions,#workbench.is-full .full-dock .selection-nudge{flex-wrap:nowrap}
+ #workbench.is-full .full-dock .selection-nudge span{display:none}
+ #workbench.is-full .full-dock .selection-label{max-width:130px;font-size:13px}
+ #workbench.is-full .full-dock .mechanism-controls{padding:6px 10px}
+ #workbench.is-full .full-dock .mechanism-controls p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
+}
+@media(max-height:520px){
+ #workbench.is-full .zoom-slider input{width:96px;margin:34px -34px}
+ #workbench .full-tabs{gap:2px;padding:6px 8px}
+ #workbench .full-tabs button{min-height:32px;padding:4px 5px;font-size:12px}
+ #workbench .full-panel,#workbench.is-full .inspector{padding:12px 14px 20px}
+}
+
+/* Portrait screens: the panels open as a bottom sheet above a tab bar. The view takes the rest. */
+@media(max-aspect-ratio:1/1) and (max-width:1099px){
+ #workbench.is-full{--full-tabbar:calc(56px + var(--sa-b));--full-sheet:min(46dvh,100% - 300px)}
+ /* The tab bar takes the home-indicator inset; the view above it starts at the screen's right edge again. */
+ #workbench.is-full .visual-column,#workbench.is-full.full-open .visual-column{right:0;bottom:var(--full-tabbar);--sa-b:0px;--sa-r:env(safe-area-inset-right,0px)}
+ #workbench.is-full.full-open .visual-column{bottom:calc(var(--full-tabbar) + var(--full-sheet))}
+ #workbench .full-drawer,#workbench.is-full:not(.full-open) .full-drawer{display:flex;top:auto;left:0;width:auto;height:var(--full-tabbar);padding:0 var(--sa-r) var(--sa-b) var(--sa-l);border-left:0;border-top:1px solid var(--line)}
+ #workbench.is-full.full-open .full-drawer{height:calc(var(--full-tabbar) + var(--full-sheet))}
+ #workbench .full-bar .full-panel-toggle{display:none}
+ #workbench.is-full .studio-top{max-width:calc(100% - 100px)}
+ #workbench .full-sheet-toggle{order:0;display:block;flex:none;width:100%;min-height:24px;height:24px;padding:0;border:0;border-radius:0;background:transparent;position:relative}
+ #workbench .full-sheet-toggle::before{content:"";position:absolute;left:50%;top:9px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#6f7d72}
+ #workbench .full-sheet-toggle:hover::before{background:#dceaa2}
+ #workbench.is-full:not(.full-open) .full-sheet-toggle,#workbench.is-full:not(.full-open) .full-panels{display:none}
+ #workbench .full-panels{order:1}
+ #workbench .full-tabs{order:2;flex:none;height:56px;align-items:stretch;padding:7px 8px;border-bottom:0;border-top:1px solid var(--line)}
+ #workbench.is-full:not(.full-open) .full-tabs{border-top:0}
+ #workbench .full-tabs button{font-size:12.5px;padding:4px 2px}
+ #workbench.is-full:not(.full-open) .full-tabs button[aria-selected=true]{background:transparent;color:#dceaa2;border-color:#56645b}
+ #workbench .full-panel,#workbench.is-full .inspector{padding:6px 16px 24px}
+}

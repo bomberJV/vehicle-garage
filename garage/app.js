@@ -19,6 +19,7 @@ import {VEHICLES,FINISHES,CATEGORIES,CHECKED} from './catalog.js';
 import {DEFAULT_BUILD,sanitizeBuild,availableParts,accounting,togglePart,presetBuild,importBuild,money,exportText} from './model.js';
 import {GarageRenderer} from './render.js';
 import {bindZoomSlider} from './zoom-slider.js';
+import {bindFullScreen,wantsFullScreen} from './full-screen.js';
 import {getAssemblies,getAssembly,getComponent} from './assemblies.js';
 const $=id=>document.getElementById(id),KEY='brandon-garage-v1';let build=sanitizeBuild(DEFAULT_BUILD),byVehicle={},saved=[],palette=[],category='all',search='';
 function status(message){$('status').textContent=message;}
@@ -638,7 +639,7 @@ function renderInspector(){
 renderer.onInspect=showHover;
 function pick(hit,focusCamera=true){
   if(!hit?.part)return;
-  workbenchTools.show('inspect');selectComponent(hit.part,hit.instance||null,focusCamera);
+  workbenchTools.show('inspect');fullScreen?.reveal('inspector');selectComponent(hit.part,hit.instance||null,focusCamera);
 }
 renderer.onSelect=hit=>pick(hit);
 renderer.onDragSelect=hit=>pick(hit,false);
@@ -657,7 +658,7 @@ $('workbench').addEventListener('keydown',event=>{
   event.preventDefault();deselectPart();$('vehicle-canvas').focus({preventScroll:true});
 });
 renderer.onOpenPart=hit=>{
-  if(!hit?.part)return;workbenchTools.show('inspect');
+  if(!hit?.part)return;workbenchTools.show('inspect');fullScreen?.reveal('inspector');
   const part=inspection.detailView?hit.part:doorForGlazing(hit.part,hit.instance);
   openComponent(part,hit.instance||null);
 };
@@ -769,21 +770,7 @@ if(location.hash==='#workbench')requestAnimationFrame(()=>$('workbench').scrollI
 
 const openFactoryElevations=enableFactoryElevations(()=>build.vehicle);
 if(initialRoute.get('drawing')==='dimensions')openFactoryElevations();
-// Full screen: the workbench (view and inspector) fills the screen. The Fullscreen API is used
-// where the browser has it; elsewhere (iPhone Safari) the workbench becomes a fixed overlay.
-const fullWorkbench=$('workbench'),expandView=$('expand-view');
-function setGarageExpanded(on){
-  fullWorkbench.classList.toggle('expanded',on);document.documentElement.classList.toggle('garage-expanded',on);
-  expandView.setAttribute('aria-pressed',on);expandView.textContent=on?'Exit full screen':'Full screen';
-  $('vehicle-canvas').focus({preventScroll:true});
-}
-expandView.addEventListener('click',async()=>{
-  if(!fullWorkbench.classList.contains('expanded')){
-    setGarageExpanded(true);
-    try{if(fullWorkbench.requestFullscreen&&!document.fullscreenElement)await fullWorkbench.requestFullscreen({navigationUI:'hide'});}catch{/* The overlay alone still fills the window. */}
-  }else{
-    if(document.fullscreenElement){try{await document.exitFullscreen();}catch{/* Already out. */}}
-    setGarageExpanded(false);
-  }
-});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fullWorkbench.classList.contains('expanded'))setGarageExpanded(false);});
+// Full screen: the view fills the screen and every section of this page moves into panels over it
+// (full-screen.js). Escape deselects a selected part first, then leaves full screen.
+const fullScreen=bindFullScreen({workbench:$('workbench'),button:$('expand-view'),canvas:$('vehicle-canvas'),
+  selected:()=>Boolean(selectedId()),deselect:deselectPart,start:wantsFullScreen(location.href)});

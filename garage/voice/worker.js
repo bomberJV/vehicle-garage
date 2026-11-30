@@ -4,7 +4,8 @@ import {inputTokens} from './speech.js';
 
 ort.env.wasm.numThreads=1;
 ort.env.wasm.proxy=false;
-ort.env.wasm.wasmPaths=new URL('./runtime/',import.meta.url).href;
+// Each file by its full address, so the site's deploy can version it (brandon-studio tools/stamp_assets.py).
+ort.env.wasm.wasmPaths={mjs:new URL('./runtime/ort-wasm-simd-threaded.mjs',import.meta.url).href,wasm:new URL('./runtime/ort-wasm-simd-threaded.wasm',import.meta.url).href};
 let loading;
 async function resource(name){
   const response=await fetch(new URL('./runtime/'+name,import.meta.url));

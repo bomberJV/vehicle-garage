@@ -11,11 +11,35 @@ export function refreshPointerHover(r){
   r.hoverHit=hit;r.onInspect?.(hit);r.draw();
 }
 
+// A part follows the pointer once per display frame. Pointer moves between frames add up, so a
+// fast pointer or a slow frame never queues a backlog of moves. The pointer keeps its capture
+// outside the canvas, so the part can be carried past the view's edge.
+function queuePartMove(r,d,dx,dy) {
+  d.pendingX=(d.pendingX||0)+dx;d.pendingY=(d.pendingY||0)+dy;
+  if(typeof requestAnimationFrame!=='function'){flushPartMove(r,d);return;}
+  d.frame||=requestAnimationFrame(()=>{d.frame=0;if(r.drag===d)flushPartMove(r,d);});
+}
+function flushPartMove(r,d) {
+  if(d.frame){cancelAnimationFrame(d.frame);d.frame=0;}
+  const dx=d.pendingX||0,dy=d.pendingY||0;d.pendingX=d.pendingY=0;
+  if(dx||dy)r.movePart(d.key,dx,dy);
+}
+// Release: the last pending move lands exactly where the pointer let go, then one full frame
+// restores picking and the part's screen bounds.
+function endPartMove(r,d) {
+  r.drag=null;flushPartMove(r,d);r.endPartDrag?.();
+}
+
 export function bindViewerInput(r) {
   const canvas=r.canvas;
   // An orbit draws on the renderer's fast path until the pointer lets go.
   const orbiting=()=>typeof r.beginInteraction==='function';
-  function endDrag(e) { if(r.drag?.id===e.pointerId){r.drag=null;if(orbiting())r.endInteraction();} }
+  function endDrag(e) {
+    const d=r.drag;
+    if(d?.id!==e.pointerId)return;
+    if(d.move&&d.moved){endPartMove(r,d);return;}
+    r.drag=null;if(orbiting())r.endInteraction();
+  }
   canvas.addEventListener('pointerdown',e=>{
     if(r.drag || e.button>1 || e.isPrimary===false)return;
     canvas.focus({preventScroll:true});
@@ -42,14 +66,12 @@ export function bindViewerInput(r) {
       if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<5)return;
       d.moved=true;r.lastTap=null;r.hoverHit=null;r.onInspect?.(null);
       if(d.move){
-        const rect=canvas.getBoundingClientRect();
-        d.anchor={x:d.startX-(rect.left||0),y:d.startY-(rect.top||0)};
         d.key=r.beginPartDrag(d.hit);
         d.move=Boolean(d.key);
       }
     }
     if(d.move){
-      r.movePart(d.key,e.clientX-d.x,e.clientY-d.y);
+      queuePartMove(r,d,e.clientX-d.x,e.clientY-d.y);
     }else{
       r.angle+=(e.clientX-d.x)*.009;
       r.elevation=Math.max(-.92,Math.min(1.48,r.elevation-(e.clientY-d.y)*.004));
@@ -61,8 +83,9 @@ export function bindViewerInput(r) {
   canvas.addEventListener('pointerup',e=>{
     const d=r.drag;
     if(!d || d.id!==e.pointerId)return;
+    if(d.moved && d.move){endPartMove(r,d);return;}
     r.drag=null;
-    if(d.moved && !d.move && orbiting())r.endInteraction();
+    if(d.moved && orbiting())r.endInteraction();
     if(d.moved || e.button!==0)return;
     // Selection can change the camera. Resolve a second tap from the first hit
     // even when the object has since moved out from under that screen position.

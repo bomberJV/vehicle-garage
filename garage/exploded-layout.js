@@ -113,25 +113,55 @@ export function planSeparation(faces, classify, envelope=null) {
   return {groups,entries,gap};
 }
 
-// Clip a drag against the swept world-space boxes. A fast pointer cannot skip a
-// thin nearby part just because its next sampled position is beyond the obstacle.
-export function allowedTravel(bounds,delta,obstacles,gap) {
-  let fraction=1;
+// The first contact of a box moving by `delta` among swept world-space boxes: the fraction of
+// the move that stays clear, and the axis of the face it meets (-1 when nothing is in the way).
+// A fast pointer cannot skip a thin nearby part just because its next sampled position is beyond
+// the obstacle. Boxes it already overlaps do not hold it.
+function firstContact(bounds,delta,obstacles,gap) {
+  let fraction=1,axis=-1;
   for(const other of obstacles){
     if(intersects(bounds,other,gap))continue;
-    let entry=-Infinity,exit=Infinity;
+    let entry=-Infinity,exit=Infinity,face=-1;
     for(const i of axes){
       if(Math.abs(delta[i])<epsilon){
         if(bounds.max[i]+gap<=other.min[i] || bounds.min[i]-gap>=other.max[i]){exit=-Infinity;break;}
       }else{
         const t1=(other.min[i]-gap-bounds.max[i])/delta[i];
         const t2=(other.max[i]+gap-bounds.min[i])/delta[i];
-        entry=Math.max(entry,Math.min(t1,t2));exit=Math.min(exit,Math.max(t1,t2));
+        if(Math.min(t1,t2)>entry){entry=Math.min(t1,t2);face=i;}
+        exit=Math.min(exit,Math.max(t1,t2));
       }
     }
-    if(entry>=-epsilon && entry<exit && exit>0)fraction=Math.min(fraction,Math.max(0,entry-1e-5));
+    if(entry>=-epsilon && entry<exit && exit>0){
+      const stop=Math.max(0,entry-1e-5);
+      if(stop<fraction){fraction=stop;axis=face;}
+    }
   }
+  return {fraction,axis};
+}
+
+// Clip a move at the first obstacle.
+export function allowedTravel(bounds,delta,obstacles,gap) {
+  const {fraction}=firstContact(bounds,delta,obstacles,gap);
   return delta.map(n=>n*fraction);
+}
+
+// A dragged part that meets another part slides along it: the move stops on the axis of the face
+// it touched and the rest carries on, at most once per axis. A drag that grazes a neighbour still
+// pulls the part out of the vehicle instead of stopping it dead, and it never enters a box.
+export function slidingTravel(bounds,delta,obstacles,gap) {
+  const moved=[0,0,0];
+  let box=bounds,rest=[...delta];
+  for(let pass=0;pass<3;pass++){
+    const {fraction,axis}=firstContact(box,rest,obstacles,gap);
+    const step=rest.map(v=>v*fraction);
+    for(const i of axes)moved[i]+=step[i];
+    if(axis<0)break;
+    box=displaced(box,step);
+    rest=rest.map((v,i)=>i===axis?0:v-step[i]);
+    if(rest.every(v=>Math.abs(v)<epsilon))break;
+  }
+  return moved;
 }
 
 export function sampleMotion(motion,time) {

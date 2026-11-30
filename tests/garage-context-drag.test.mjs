@@ -77,19 +77,23 @@ test('a contextual neighboring part stays draggable and selecting a wheel keeps 
     assert(r.selectedMoveKey());
   }finally{delete globalThis.window;}
 });
-test('manual placement stays within the available desktop and mobile bench after zoom, orbit and resize',()=>{
+test('a part carried past the bench edge stays there while placed, and the next orbit, zoom or resize frames it again',()=>{
   globalThis.window={devicePixelRatio:2};
   try{
     const {r,rect}=scene(350,295);
     r.setInspection({assembly:null,part:'body.hood',onlyPart:true});
     const key=r.selectedMoveKey();
-    for(const [width,height,zoom] of [[350,295,1],[720,510,.8],[315,410,2.2]]){
+    const refits=[()=>{r.angle+=.07;},()=>{r.zoom=Math.max(.6,r.zoom-.1);},()=>{rect.width+=40;r.canvas.clientWidth=rect.width;}];
+    for(const [n,[width,height,zoom]] of [[350,295,1],[720,510,.8],[315,410,2.2]].entries()){
       rect.width=width;rect.height=height;r.canvas.clientWidth=width;r.zoom=zoom;r.angle+=.25;r.elevation+=.08;r.draw();
       const current=r.lastCamera;
       for(const [dx,dy] of [[5000,3000],[-4000,-2300]]){
-        r.moveSelected(dx,dy);inView(r,key);assert.deepEqual(r.lastCamera,current);
+        assert(r.moveSelected(dx,dy));assert.deepEqual(r.lastCamera,current,'the camera holds while the part is placed');
       }
-      r.resetPartPositions();
+      const b=r.partFrames.get(key),a=r.placementArea;
+      assert(b.left>a.right||b.top>a.bottom,'carried past the edge of the view');
+      refits[n]();r.draw();inView(r,key);
+      r.resetPartPositions();assert.equal(r.partPositions.size,0);
     }
   }finally{delete globalThis.window;}
 });
@@ -105,23 +109,26 @@ test('a pre-existing cross-section carries its clipped fragments and leaves adja
     assert.deepEqual(r.faces.filter(f=>f.motionKey===key).map(f=>f.points),part.map(ps=>ps.map(p=>p.map((v,i)=>v+delta[i]))));
   }finally{delete globalThis.window;}
 });
-test('a grabbed BMW surface stops in front of a foreground panel instead of vanishing behind it',()=>{
+test('a grabbed BMW surface follows the pointer behind a foreground panel instead of stopping in front of it',()=>{
   globalThis.window={devicePixelRatio:1};
   try{
     const {r}=scene(440,320);
     const p=visiblePoint(r,'body.hood'),key=p.hit.motionKey;
     r.setInspection({assembly:null,part:p.hit.part,instance:p.hit.instance});
-    r.drag={move:true,key,anchor:{x:p.x,y:p.y}};
     const depth=r.surfaceAt(p.x,p.y,{only:key}).depth;
     const q=r.hitFaces.filter(f=>f.motionKey!==key).flatMap(f=>f.projected)
       .find(q=>q.depth>depth+.02&&r.surfaceAt(q.x,q.y,{except:key})?.depth>depth+.02);
     assert(q);
-    const dx=q.x-p.x,dy=q.y-p.y,allowed=r.visibleDragFraction(key,dx,dy);
-    assert(allowed>=0&&allowed<1);
-    assert((r.surfaceAt(p.x+dx*allowed,p.y+dy*allowed,{except:key})?.depth??-Infinity)<=depth+1e-8);
+    // Solid boxes are another matter (clipMove); here only what lies in front is in question.
+    r.clipMove=(_key,from,d)=>from.map((v,i)=>v+d[i]);
+    const corner=r.faces.find(f=>f.motionKey===key).points[0],before=r.project(corner);
+    assert(r.movePart(key,q.x-p.x,q.y-p.y));
+    const delta=r.partPositions.get(key),after=r.project(corner.map((v,i)=>v+delta[i]));
+    assert(Math.abs(after.x-before.x-(q.x-p.x))<1e-6&&Math.abs(after.y-before.y-(q.y-p.y))<1e-6,'the whole move was applied');
+    assert(r.surfaceAt(q.x,q.y,{except:key}).depth>depth,'the grabbed point now lies behind the panel');
   }finally{delete globalThis.window;}
 });
-test('button and keyboard nudges keep a partly occluded pin visible beside its cover after orbit or zoom',()=>{
+test('button and keyboard nudges carry a pin behind its cover and on past the view edge, with the camera held',()=>{
   globalThis.window={devicePixelRatio:1};
   try{
     const {r,keydown}=scene(480,340);
@@ -135,12 +142,16 @@ test('button and keyboard nudges keep a partly occluded pin visible beside its c
     for(const [azimuth,zoom] of [[0,1],[.16,1.35]]){
       r.angle=azimuth;r.zoom=zoom;r.draw();
       const key=r.selectedMoveKey(),others=geometry(r,key),home=r.partFrames.get(key).left,frame=r.lastCamera;
+      const cover=r.partFrames.get(r.faces.find(f=>f.part==='bench.cover').motionKey);
       keydown('ArrowRight');assert(r.partFrames.get(key).left>home,'shift-arrow moved the pin');
-      assert(r.moveSelected(18,0),'button moved the pin');
-      for(let j=0;j<8;j++)r.moveSelected(18,0);
-      const {x,y}=r.lastNudge.anchor;
-      assert.equal(r.surfaceAt(x,y)?.face.motionKey,key);
-      assert.equal(r.moveSelected(80,0),false,'the cover now obstructs this direction');
+      let behind=false;
+      for(let j=0;j<40;j++){
+        assert(r.moveSelected(18,0),'nothing in front of the pin stops it');
+        const b=r.partFrames.get(key);
+        if(b.left>cover.left&&b.right<cover.right)behind=true;
+      }
+      assert(behind,'the pin passed behind the cover');
+      assert(r.partFrames.get(key).left>r.placementArea.right,'and on past the edge of the view');
       assert.deepEqual(geometry(r,key),others);
       assert.deepEqual(r.lastCamera,frame);
       assert(r.resetPartPositions(key));assert(Math.abs(r.partFrames.get(key).left-home)<1e-7);

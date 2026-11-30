@@ -308,19 +308,24 @@ export function gpuDepthRender(renderer,w,h,dpr,project) {
 const IDENTITY=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 const FLAT=0,CLEAR_COAT=1,STUDIO_PAINT=2,STUDIO_ALLOY=3;
 
-function worldGeometry(renderer,gl,faces){
+// A part drag (drag-frame.js) passes the dragged part's key: its faces go last in the opaque and
+// shell ranges and in a list of their own, so a frame can draw them with their own offset.
+function worldGeometry(renderer,gl,faces,moving=null){
   const studio=hasStudioFinish(renderer.build?.vehicle),blueprint=Boolean(renderer.blueprint);
   let geo=renderer.worldGeometry;
-  if(geo?.faces===faces&&geo.studio===studio&&geo.blueprint===blueprint&&geo.theme===studioTheme().key)return geo;
-  const opaque=[],shell=[],panes=[],paneIndices=[];let opaqueCount=0,shellCount=0;
-  for(const face of faces){
+  if(geo?.faces===faces&&geo.moving===moving&&geo.studio===studio&&geo.blueprint===blueprint&&geo.theme===studioTheme().key)return geo;
+  const ordered=moving?faces.filter(f=>f.motionKey!==moving).concat(faces.filter(f=>f.motionKey===moving)):faces;
+  const opaque=[],shell=[],panes=[],paneIndices=[],movingPanes=[],movingPaneIndices=[];
+  let opaqueCount=0,shellCount=0,movingOpaque=0,movingShell=0;
+  for(const face of ordered){
     const opacity=face.opacity??1;
     if(opacity<=0)continue;
     const indices=face.triangles||faceTriangles(face.points);
     if(!indices.length)continue;
-    if(face.ghostShell){shell.push({face,indices,opacity});shellCount+=indices.length;continue;}
-    if(opacity<1){panes.push(face);paneIndices.push(indices);continue;}
-    opaque.push({face,indices});opaqueCount+=indices.length;
+    const carried=moving!==null&&face.motionKey===moving;
+    if(face.ghostShell){shell.push({face,indices,opacity});shellCount+=indices.length;if(carried)movingShell+=indices.length;continue;}
+    if(opacity<1){(carried?movingPanes:panes).push(face);(carried?movingPaneIndices:paneIndices).push(indices);continue;}
+    opaque.push({face,indices});opaqueCount+=indices.length;if(carried)movingOpaque+=indices.length;
   }
   const total=opaqueCount+shellCount;
   const positions=new Float32Array(total*3),colors=new Uint8Array(total*4),shades=new Float32Array(total*4);
@@ -356,19 +361,27 @@ function worldGeometry(renderer,gl,faces){
     const base=rgbOf(face.color),rgb=blueprint&&!face.highlighted?ink(base):base;
     for(const i of indices)put(face.points[i],rgb,opacity,null,FLAT);
   }
-  // Each face's bounding sphere, for the depth range of the faces on screen.
-  const all=[...opaque.map(o=>o.face),...shell.map(o=>o.face),...panes],spheres=new Float64Array(all.length*4);
-  all.forEach((face,k)=>{
-    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-    for(const p of face.points){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[2]<z0)z0=p[2];if(p[2]>z1)z1=p[2];}
-    spheres[k*4]=(x0+x1)/2;spheres[k*4+1]=(y0+y1)/2;spheres[k*4+2]=(z0+z1)/2;spheres[k*4+3]=Math.hypot(x1-x0,y1-y0,z1-z0)/2;
-  });
-  geo={faces,studio,blueprint,theme:studioTheme().key,panes,paneIndices,opaqueCount,shellCount,spheres,
+  // Each face's bounding sphere, for the depth range of the faces on screen; the dragged part's apart.
+  const all=[...opaque.map(o=>o.face),...shell.map(o=>o.face),...panes,...movingPanes];
+  const spheres=boundingSpheres(all.filter(f=>moving===null||f.motionKey!==moving));
+  const movingSpheres=boundingSpheres(moving===null?[]:all.filter(f=>f.motionKey===moving));
+  geo={faces,moving,studio,blueprint,theme:studioTheme().key,panes,paneIndices,movingPanes,movingPaneIndices,opaqueCount,shellCount,movingOpaque,movingShell,spheres,movingSpheres,
+    glassState:{},movingGlassState:{},
     positionBuffer:geo?.positionBuffer||gl.createBuffer(),colorBuffer:geo?.colorBuffer||gl.createBuffer(),shadeBuffer:geo?.shadeBuffer||gl.createBuffer()};
   gl.bindBuffer(gl.ARRAY_BUFFER,geo.positionBuffer);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,geo.colorBuffer);gl.bufferData(gl.ARRAY_BUFFER,colors,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,geo.shadeBuffer);gl.bufferData(gl.ARRAY_BUFFER,shades,gl.STATIC_DRAW);
   renderer.worldGeometry=geo;return geo;
+}
+
+function boundingSpheres(faces){
+  const spheres=new Float64Array(faces.length*4);
+  faces.forEach((face,k)=>{
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    for(const p of face.points){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[2]<z0)z0=p[2];if(p[2]>z1)z1=p[2];}
+    spheres[k*4]=(x0+x1)/2;spheres[k*4+1]=(y0+y1)/2;spheres[k*4+2]=(z0+z1)/2;spheres[k*4+3]=Math.hypot(x1-x0,y1-y0,z1-z0)/2;
+  });
+  return spheres;
 }
 
 // Builds the GPU copy ahead of an orbit when the browser is idle, so the first drag frame does not
@@ -388,46 +401,61 @@ function screenState(gl,renderer){
   renderer.viewMatrixSet=false;
 }
 
+// While a part is dragged (drag-frame.js) renderer.dragMotion holds its key and its offset since
+// the frame the geometry was built from. Its triangles are drawn with that offset added to the
+// camera transform. Where the carried part passes behind another surface, a faint see-through
+// copy of it is drawn first, so a part pulled through the vehicle is never lost from view.
+const GHOST_OPACITY=.3;
 export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
   const {gl}=renderer;
   renderer.hoverRaster=null;
   renderer.canvas.dataset.renderer='webgl-depth';
   const width=Math.round(w*dpr),height=Math.round(h*dpr);
   if(renderer.surface.width!==width||renderer.surface.height!==height){renderer.surface.width=width;renderer.surface.height=height;}
-  const cut=renderer.deferredSection;
-  const geo=worldGeometry(renderer,gl,renderer.faces);
+  const cut=renderer.deferredSection,motion=renderer.dragMotion||null;
+  const geo=worldGeometry(renderer,gl,renderer.faces,motion?.key??null);
   const target=geo.shellCount?shellTarget(renderer,width,height):null;
   if(geo.shellCount&&!target)return renderer.softwareRender(w,h,project);
   gl.viewport(0,0,width,height);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clearDepth(1);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.useProgram(renderer.program);
   // Depth range of the faces on screen, from each face's bounding sphere.
-  const {X,X3,Y,Y3,N}=transform,spheres=geo.spheres,reach=Math.hypot(X[0],X[1],X[2]);
+  const {X,X3,Y,Y3,N}=transform,reach=Math.hypot(X[0],X[1],X[2]);
+  const offset=motion?.offset||[0,0,0];
   let min=Infinity,max=-Infinity;
-  for(let k=0;k<spheres.length;k+=4){
-    const cx=spheres[k],cy=spheres[k+1],cz=spheres[k+2],r=spheres[k+3],sr=r*reach;
-    const x=X[0]*cx+X[1]*cy+X3,y=Y[0]*cx+Y[1]*cy+Y[2]*cz+Y3;
-    if(x+sr<0||x-sr>w||y+sr<0||y-sr>h)continue;
-    const d=N[0]*cx+N[1]*cy+N[2]*cz;
-    if(d-r<min)min=d-r;if(d+r>max)max=d+r;
-  }
+  const extend=(spheres,[ox,oy,oz])=>{
+    for(let k=0;k<spheres.length;k+=4){
+      const cx=spheres[k]+ox,cy=spheres[k+1]+oy,cz=spheres[k+2]+oz,r=spheres[k+3],sr=r*reach;
+      const x=X[0]*cx+X[1]*cy+X3,y=Y[0]*cx+Y[1]*cy+Y[2]*cz+Y3;
+      if(x+sr<0||x-sr>w||y+sr<0||y-sr>h)continue;
+      const d=N[0]*cx+N[1]*cy+N[2]*cz;
+      if(d-r<min)min=d-r;if(d+r>max)max=d+r;
+    }
+  };
+  extend(geo.spheres,[0,0,0]);extend(geo.movingSpheres,offset);
   const mid=Number.isFinite(min)?(min+max)*.5:0,range=Math.max((max-min)*.501,1e-7);
   // Glass, sorted for this view, in world space so the camera transform places it and the shader
   // cuts it at the section plane like the body. Then the shell's screen-covering triangle.
+  // A carried part's panes are sorted among themselves and drawn after the rest.
   const {eye,rgbFor}=surfaceShading(renderer,project);
-  let glassCount=0,pos=0;
-  const glass=[];
-  if(geo.panes.length){
-    const panes=geo.panes,paneColors=panes.map(rgbFor);
-    for(const item of glassOrder(panes,geo.paneIndices,eye,renderer)){
+  let pos=0;
+  const sorted=(panes,indices,state)=>{
+    const glass=[];
+    if(!panes.length)return glass;
+    const paneColors=panes.map(rgbFor);
+    for(const item of glassOrder(panes,indices,eye,state)){
       const face=panes[item.face];
       glass.push({points:item.points,rgb:paneColors[item.face],opacity:face.opacity,indices:faceTriangles(item.points)});
     }
-    for(const surface of glass)glassCount+=surface.indices.length;
-  }
+    return glass;
+  };
+  const glass=sorted(geo.panes,geo.paneIndices,motion?geo.glassState:renderer);
+  const movingGlass=sorted(geo.movingPanes,geo.movingPaneIndices,geo.movingGlassState);
+  const count=surfaces=>surfaces.reduce((sum,surface)=>sum+surface.indices.length,0);
+  const stillGlassCount=count(glass),glassCount=stillGlassCount+count(movingGlass);
   const capacity=glassCount+(target?3:0);
   if(!renderer.vertices||renderer.vertices.length<capacity*7)renderer.vertices=new Float32Array(Math.ceil(capacity*7*1.08));
   const vertices=renderer.vertices;
-  for(const {points,rgb,opacity,indices} of glass)for(const index of indices){
+  for(const {points,rgb,opacity,indices} of glass.concat(movingGlass))for(const index of indices){
     const p=points[index];
     vertices[pos++]=p[0];vertices[pos++]=p[1];vertices[pos++]=p[2];
     vertices[pos++]=rgb[0]/255;vertices[pos++]=rgb[1]/255;vertices[pos++]=rgb[2]/255;vertices[pos++]=opacity;
@@ -440,11 +468,20 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     X[1]*2/w,-Y[1]*2/h,-N[1]/range,0,
     X[2]*2/w,-Y[2]*2/h,-N[2]/range,0,
     X3*2/w-1,1-Y3*2/h,mid/range,1]);
+  // The carried part: the same transform after its offset, world · translate(offset).
+  const moved=world.slice();
+  for(let row=0;row<4;row++)moved[12+row]+=world[row]*offset[0]+world[4+row]*offset[1]+world[8+row]*offset[2];
+  const view=matrix=>gl.uniformMatrix4fv(renderer.viewUniform,false,matrix);
+  // Draw `total` vertices from `first`, the last `carried` of them with the carried part's offset.
+  const span=(first,total,carried)=>{
+    if(total>carried)gl.drawArrays(gl.TRIANGLES,first,total-carried);
+    if(carried){view(moved);gl.drawArrays(gl.TRIANGLES,first+total-carried,carried);view(world);}
+  };
   const length=Math.hypot(...N)||1;
   const position=gl.getAttribLocation(renderer.program,'position'),tint=gl.getAttribLocation(renderer.program,'color'),shade=renderer.shadeAttribute;
   gl.enableVertexAttribArray(position);gl.enableVertexAttribArray(tint);
   const resident=()=>{
-    gl.uniformMatrix4fv(renderer.viewUniform,false,world);renderer.viewMatrixSet=true;
+    view(world);renderer.viewMatrixSet=true;
     gl.uniform3f(renderer.eyeUniform,N[0]/length,N[1]/length,N[2]/length);
     // The kept side is (p[axis] - limit) * sign <= 0; the shader discards where it is positive.
     if(cut){const plane=[0,0,0];plane[cut.axis]=cut.sign;gl.uniform4f(renderer.clipUniform,plane[0],plane[1],plane[2],-cut.limit*cut.sign);}
@@ -466,7 +503,7 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffer);
     gl.vertexAttribPointer(position,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,28,12);
   };
-  const {opaqueCount,shellCount}=geo;
+  const {opaqueCount,shellCount,movingOpaque,movingShell}=geo;
   gl.disable(gl.BLEND);
   resident();
   if(target){
@@ -474,12 +511,22 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     bindShellTextures(gl,target,false);
     gl.uniform1i(target.mode,0);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.colorMask(false,false,false,false);gl.drawArrays(gl.TRIANGLES,0,opaqueCount);
-    gl.colorMask(true,true,true,true);gl.drawArrays(gl.TRIANGLES,opaqueCount,shellCount);
+    gl.colorMask(false,false,false,false);span(0,opaqueCount,movingOpaque);
+    gl.colorMask(true,true,true,true);span(opaqueCount,shellCount,movingShell);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     bindShellTextures(gl,target,true);
   }
-  gl.drawArrays(gl.TRIANGLES,0,opaqueCount);
+  if(movingOpaque){
+    // The rest of the scene first, then the carried part's hidden fragments (behind that depth)
+    // faintly, then the carried part itself.
+    if(opaqueCount>movingOpaque)gl.drawArrays(gl.TRIANGLES,0,opaqueCount-movingOpaque);
+    view(moved);gl.depthFunc(gl.GREATER);gl.depthMask(false);gl.enable(gl.BLEND);
+    gl.blendColor(0,0,0,GHOST_OPACITY);gl.blendFuncSeparate(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA,gl.ZERO,gl.ONE);
+    gl.drawArrays(gl.TRIANGLES,opaqueCount-movingOpaque,movingOpaque);
+    gl.disable(gl.BLEND);gl.depthMask(true);gl.depthFunc(gl.LESS);
+    gl.drawArrays(gl.TRIANGLES,opaqueCount-movingOpaque,movingOpaque);view(world);
+  }else gl.drawArrays(gl.TRIANGLES,0,opaqueCount);
+  const drawGlass=()=>span(0,glassCount,glassCount-stillGlassCount);
   if(glassCount||target){
     panesInWorld();
     gl.depthMask(false);gl.enable(gl.BLEND);
@@ -487,7 +534,7 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     if(target){
       if(glassCount){
         gl.uniform1i(target.mode,1);
-        gl.drawArrays(gl.TRIANGLES,0,glassCount);
+        drawGlass();
       }
       screen();
       gl.disable(gl.DEPTH_TEST);gl.uniform1i(target.mode,3);
@@ -495,7 +542,7 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
       gl.enable(gl.DEPTH_TEST);gl.uniform1i(target.mode,2);
       resident();panesInWorld();
     }
-    if(glassCount)gl.drawArrays(gl.TRIANGLES,0,glassCount);
+    if(glassCount)drawGlass();
     if(target)gl.uniform1i(target.mode,0);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }

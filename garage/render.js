@@ -26,7 +26,7 @@ import {sectionFaces,sectionLimit} from './section-plane.js';
 import {faceTriangles} from './mesh-triangles.js';
 import {getCabinFloor,drawCabinFloor} from './floor-trim.js';
 import {softwareDepthRender,gpuDepthRender,gpuWorldRender,prepareWorldGeometry,recolorHover} from './surface-materials.js';
-import {origin, planSeparation, displaced, intersects, allowedTravel, sampleMotion} from './exploded-layout.js';
+import {origin, planSeparation, displaced, intersects, allowedTravel, slidingTravel, sampleMotion} from './exploded-layout.js';
 import {planTravel,offsetAt} from './explosion-travel.js';
 import {bindViewerInput,refreshPointerHover} from './viewer-input.js';
 import {vehicleServiceAssemblies,drawVehicleService} from './vehicle-service.js';
@@ -47,6 +47,7 @@ import {getEngineDefinition} from './engine-data.js';
 import {baseVehicle} from './vehicle-variants.js';
 import {PROBES,paintModel} from './paint-preview.js';
 import {canOrbitFast,orbitFrame} from './orbit-frame.js';
+import {canDragFast,dragSceneHolds,dragFrame} from './drag-frame.js';
 import {depthVertexShader} from './depth-vertex.js';
 const shade=(hex,f)=>{const h=hex.replace('#','');return '#'+[0,2,4].map(i=>Math.min(255,Math.max(0,Math.round(parseInt(h.slice(i,i+2),16)*f))).toString(16).padStart(2,'0')).join('');};
 function physicalInstance(face){
@@ -70,13 +71,6 @@ function installedGroup(face,id){
   const instance=physicalInstance(face);
   const key=face.rigid?'mount:'+face.rigid.name:instance?id+':'+instance:id;
   return {key,instance,offset:origin,movable:false,draggable:Boolean(id)};
-}
-// Keep a fitting part inside the bench. A zoomed part larger than the bench can
-// pan until the opposite edge comes into view. A previously cropped part can
-// always travel inward, without snapping when a gesture begins.
-function boundedShift(delta,near,far,start,end){
-  const a=start-near,b=end-far;
-  return Math.max(Math.min(0,a,b),Math.min(Math.max(0,a,b),delta));
 }
 // The G500, E46 and R231 vehicle coordinates use -X toward the grille and -Y toward the US
 // driver's seat. Mirror the lateral axis in the camera basis, including depth,
@@ -114,7 +108,8 @@ export class GarageRenderer{
    if(this.orbitTransform)return gpuWorldRender(this,w,h,dpr,project,this.orbitTransform);
    const drawn=gpuDepthRender(this,w,h,dpr,project);
    if(drawn&&typeof requestIdleCallback==='function'&&!this.worldPrebuild){
-     this.worldPrebuild=requestIdleCallback(()=>{this.worldPrebuild=0;if(!this.interacting)prepareWorldGeometry(this);},{timeout:2000});
+     // Not during a part drag: its frames keep their own GPU copy (drag-frame.js).
+     this.worldPrebuild=requestIdleCallback(()=>{this.worldPrebuild=0;if(!this.interacting&&!this.drag?.move)prepareWorldGeometry(this);},{timeout:2000});
    }
    return drawn;
  }
@@ -272,10 +267,19 @@ export class GarageRenderer{
    // geometry and framing until the next deliberate inspection change.
    this.dragContext??={part:this.inspection?.part};
    this.selectedHit=hit;
+   // The frame that shows the selection is also the drag's first frame (drag-frame.js).
+   if(this.drag)this.drag.key=hit.motionKey;
    if(this.onDragSelect)this.onDragSelect(hit);
    else this.setInspection({...this.inspection,[this.inspection?.detailView?'detailPart':'part']:hit.part,instance:hit.instance||null});
    if(!this.activeLayout)this.draw();
-   return hit.motionKey||this.selectedMoveKey();
+   const key=hit.motionKey||this.selectedMoveKey();
+   if(this.drag)this.drag.key=key;
+   return key;
+ }
+ // After the pointer lets go: one full frame restores picking and the parts' screen bounds.
+ endPartDrag(){
+   this.dragScene=null;
+   this.draw();
  }
  startSpread(target,now=performance.now()){
    const from=this.motion?sampleMotion(this.motion,now):this.progress||0;
@@ -323,88 +327,9 @@ export class GarageRenderer{
      if(home&&!manual&&intersects(home,solid,layout.gap*.45))continue;
      obstacles.push(solid);
    }
-   const applied=allowedTravel(box(group,from),delta,obstacles,layout.gap*.45);
+   // A drag slides along what it meets; a return follows its recorded path or stops.
+   const applied=(returning?allowedTravel:slidingTravel)(box(group,from),delta,obstacles,layout.gap*.45);
    return from.map((v,i)=>v+applied[i]);
- }
- nudgeAnchor(key){
-   const bounds=this.partFrames?.get(key),area=this.placementArea;
-   if(!bounds||!area||!this.hitFaces?.[0]?.projected)return null;
-   const left=Math.max(bounds.left,area.left),top=Math.max(bounds.top,area.top);
-   const right=Math.min(bounds.right,area.right),bottom=Math.min(bounds.bottom,area.bottom);
-   if(left>right||top>bottom)return null;
-   const sample=(x,y,faces)=>{
-     if(x<left||x>right||y<top||y>bottom)return null;
-     const surface=this.surfaceAt(x,y,{faces});
-     return surface?.face.motionKey===key?{key,anchor:{x,y},surfaceDepth:surface.depth}:null;
-   };
-   const last=this.lastNudge;
-   if(last?.key===key){
-     const valid=sample(last.anchor.x,last.anchor.y);
-     if(valid)return valid;
-   }
-   const middle=sample((left+right)/2,(top+bottom)/2);
-   if(middle)return middle;
-   // A rim's center can be empty and a folded panel can expose only one
-   // edge. Search across the projected material before testing its visible
-   // raster samples. The exact fallback runs only for ambiguous silhouettes.
-   const faces=this.hitFaces.filter(f=>f.motionKey===key&&f.opacity!==0);
-   const stride=Math.max(1,Math.ceil(faces.length/12));
-   for(let i=0;i<faces.length;i+=stride){
-     const ps=faces[i].projected;
-     const point=sample(ps.reduce((v,p)=>v+p.x,0)/ps.length,ps.reduce((v,p)=>v+p.y,0)/ps.length);
-     if(point)return point;
-   }
-   const rect=this.canvas.getBoundingClientRect(),software=this.canvas.dataset?.renderer==='software-depth';
-   const sx=(software?Math.ceil(rect.width):this.canvas.width)/rect.width;
-   const sy=(software?Math.ceil(rect.height):this.canvas.height)/rect.height;
-   const firstX=Math.ceil(left*sx-.5),lastX=Math.floor(right*sx-.5);
-   const firstY=Math.ceil(top*sy-.5),lastY=Math.floor(bottom*sy-.5);
-   const tiles=new Map();
-   // Index just the neighborhood of this part. An obscured part selected from
-   // the list should not require a full-scene raycast per covered pixel.
-   for(const f of this.hitFaces){
-     if(f.opacity<=0)continue;
-     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-     for(const p of f.projected){
-       x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);
-     }
-     x0=Math.max(firstX,Math.ceil(x0*sx-.5));x1=Math.min(lastX,Math.floor(x1*sx-.5));
-     y0=Math.max(firstY,Math.ceil(y0*sy-.5));y1=Math.min(lastY,Math.floor(y1*sy-.5));
-     if(x0>x1||y0>y1)continue;
-     for(let row=y0>>3;row<=y1>>3;row++)for(let col=x0>>3;col<=x1>>3;col++){
-       const index=row*(1+(lastX>>3))+col;
-       let tile=tiles.get(index);
-       if(!tile){tile={row,col,faces:[],selected:false};tiles.set(index,tile);}
-       tile.faces.push(f);if(f.motionKey===key)tile.selected=true;
-     }
-   }
-   for(const tile of tiles.values()){
-     if(!tile.selected)continue;
-     const x0=tile.col*8,y0=tile.row*8;
-     for(let y=Math.max(firstY,y0);y<=Math.min(lastY,y0+7);y++)for(let x=Math.max(firstX,x0);x<=Math.min(lastX,x0+7);x++){
-       const point=sample((x+.5)/sx,(y+.5)/sy,tile.faces);
-       if(point)return point;
-     }
-   }
-   return null;
- }
- visibleDragFraction(key,dx,dy,drag=this.drag){
-   if(!drag?.anchor||!this.partFrames?.has(key)||!this.hitFaces?.[0]?.projected)return 1;
-   // Screen-plane movement preserves depth. Track the material patch under the
-   // pointer so an extracted part cannot disappear behind the surrounding shell.
-   if(drag.surfaceDepth===undefined)drag.surfaceDepth=this.surfaceAt(drag.anchor.x,drag.anchor.y,{only:key})?.depth??null;
-   if(drag.surfaceDepth===null)return 1;
-   const visible=t=>{
-     const surface=this.surfaceAt(drag.anchor.x+dx*t,drag.anchor.y+dy*t,{except:key});
-     return !surface||surface.depth<=drag.surfaceDepth+1e-8;
-   };
-   if(visible(1))return 1;
-   let low=0,high=1;
-   for(let i=0;i<8;i++){
-     const mid=(low+high)/2;
-     if(visible(mid))low=mid;else high=mid;
-   }
-   return low;
  }
  setInspection(value={}){
    const dragging=Boolean(this.drag?.move);
@@ -437,34 +362,20 @@ export class GarageRenderer{
  }
  moveSelected(dx,dy){
    const key=this.selectedMoveKey();
-   if(!key)return false;
-   this.lastNudge=this.nudgeAnchor(key);
-   return this.movePart(key,dx,dy,this.lastNudge);
+   return key?this.movePart(key,dx,dy):false;
  }
- movePart(key,dx,dy,placement=this.drag){
+ // Carry a part in the screen plane, at its own depth. Nothing holds it inside the view or in
+ // front of other surfaces: it can be pulled out of the vehicle, behind a panel and past the
+ // view's edge (Return part and the next orbit or zoom bring it back). Only the solid
+ // boxes of the other parts stop it (clipMove).
+ movePart(key,dx,dy){
    const group=this.activeLayout?.groups.get(key);
    if(!group?.draggable || !this.pixelScale || !this.project || this.motion || this.returnMotion)return false;
-   const screenBounds=this.partFrames?.get(key);
-   if(screenBounds && this.placementArea){
-     const area=this.placementArea,b=screenBounds;
-     dx=boundedShift(dx,b.left,b.right,area.left,area.right);
-     dy=boundedShift(dy,b.top,b.bottom,area.top,area.bottom);
-     const anchor=placement?.anchor;
-     if(anchor){
-       dx=boundedShift(dx,anchor.x,anchor.x,area.left,area.right);
-       dy=boundedShift(dy,anchor.y,anchor.y,area.top,area.bottom);
-     }
-   }
    const {right,down}=cameraBasis(this.build?.vehicle,this.inspection?.detailView,this.angle,this.elevation);
    const delta=right.map((axis,i)=>(axis*dx+down[i]*dy)/this.pixelScale);
    const positions=this.partPositions??=new Map();
    const manual=positions.get(key)||origin;
-   let to=this.clipMove(key,manual,delta);
-   const shift=to.map((v,i)=>v-manual[i]);
-   const screenX=shift.reduce((sum,v,i)=>sum+v*right[i],0)*this.pixelScale;
-   const screenY=shift.reduce((sum,v,i)=>sum+v*down[i],0)*this.pixelScale;
-   const visible=this.visibleDragFraction(key,screenX,screenY,placement);
-   if(visible<1)to=manual.map((v,i)=>v+shift[i]*visible);
+   const to=this.clipMove(key,manual,delta);
    if(to.every((v,i)=>Math.abs(v-manual[i])<1e-8))return false;
    // Keep an isolated piece from being automatically re-centred by camera fit
    // while the user is positioning it. Orbit, zoom or resizing gets a fresh fit.
@@ -477,10 +388,6 @@ export class GarageRenderer{
    const wasMoved=positions.has(key);
    if(to.every(v=>Math.abs(v)<1e-8))positions.delete(key);
    else positions.set(key,to);
-   if(placement?.anchor){
-     placement.anchor.x+=screenX*visible;
-     placement.anchor.y+=screenY*visible;
-   }
    this.draw();
    if(wasMoved!==positions.has(key))this.onPositionsChange?.();
    return true;
@@ -924,14 +831,20 @@ export class GarageRenderer{
  const i=this.inspection||{};
  // While the section plane slides on the orbit path the GPU makes the cut (buildMesh).
  this.deferSection=Boolean(this.sectionPlane&&canOrbitFast(this,{built:false}));
- let geometryKey=null;
+ let geometryKey=null,dragKey=null;
  if(this.cacheDraws){
-   const sceneKey=JSON.stringify([this.build,i.vehicle,i.assembly,i.part,i.instance,i.studySeat,i.system,i.detailView?.id,i.detailPart,i.expanded,i.separation,i.previewGroup,
-     i.onlyPart,i.frameEngine,i.engineCutaway,this.progress,this.isolate,this.schematic,
-     this.sectionPlane,this.seeThroughBody,this.lights,this.mechanismPhase,this.slRoofFraction,this.dragContext?.part,this.partPositions?.size?[...this.partPositions]:null,studioTheme().key,Boolean(this.paintPreview),this.deferSection]);
+   const frameKeys=placed=>{
+     const sceneKey=JSON.stringify([this.build,i.vehicle,i.assembly,i.part,i.instance,i.studySeat,i.system,i.detailView?.id,i.detailPart,i.expanded,i.separation,i.previewGroup,
+       i.onlyPart,i.frameEngine,i.engineCutaway,this.progress,this.isolate,this.schematic,
+       this.sectionPlane,this.seeThroughBody,this.lights,this.mechanismPhase,this.slRoofFraction,this.dragContext?.part,placed,studioTheme().key,Boolean(this.paintPreview),this.deferSection]);
+     return [sceneKey,JSON.stringify([sceneKey,w,h,dpr,this.angle,this.elevation,this.zoom,this.blueprint,this.keepAssemblyFrame,
+       this.selectionFocus?.id,this.selectionFocus?.instance,this.drag?.move,this.drag?.moved,this.focusPan?.start])];
+   };
+   const placed=this.partPositions?.size?[...this.partPositions]:null,[sceneKey,baseFrame]=frameKeys(placed);
    geometryKey=sceneKey+JSON.stringify([this.hoverHit?.part,this.hoverHit?.instance]);
-   const baseFrame=JSON.stringify([sceneKey,w,h,dpr,this.angle,this.elevation,this.zoom,this.blueprint,this.keepAssemblyFrame,
-     this.selectionFocus?.id,this.selectionFocus?.instance,this.drag?.move,this.drag?.moved,this.focusPan?.start]);
+   // Everything but the dragged part's own position: while it holds, the drag path draws (drag-frame.js).
+   const moving=this.drag?.move&&this.drag.moved&&this.drag.key;
+   if(moving)dragKey=frameKeys(placed?.filter(([key])=>key!==moving)||null)[1]+JSON.stringify([moving,this.hoverHit?.part]);
    const frameKey=baseFrame+geometryKey;
    if(!this.focusPan&&!this.focusTransition&&this.completedFrame===frameKey)return;
    const fastHover=this.hoverRaster?.baseFrame===baseFrame&&!this.focusPan&&!this.focusTransition;
@@ -953,9 +866,11 @@ export class GarageRenderer{
  const ground=studioTheme()[this.blueprint?'blueprint':'ground'];
  bg.addColorStop(0,ground[0]);bg.addColorStop(1,ground[1]);
  ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- if(!geometryKey||this.drawGeometryKey!==geometryKey||this.drawnFaces!==this.faces){this.buildMesh();this.drawGeometryKey=geometryKey;this.drawnFaces=this.faces;}
- this.orbitTransform=null;
- const orbit=canOrbitFast(this)?orbitFrame(this,{w,h,rect,right,down,near,scale}):null;
+ // A part drag keeps the face list of its first frame and moves the part on the GPU (drag-frame.js).
+ const dragging=canDragFast(this,dragKey);
+ if(!(dragging&&dragSceneHolds(this,dragKey))&&(!geometryKey||this.drawGeometryKey!==geometryKey||this.drawnFaces!==this.faces)){this.buildMesh();this.drawGeometryKey=geometryKey;this.drawnFaces=this.faces;}
+ this.orbitTransform=null;this.dragMotion=null;
+ const orbit=dragging?dragFrame(this,{key:dragKey,w,h,rect,right,down,near,scale}):canOrbitFast(this)?orbitFrame(this,{w,h,rect,right,down,near,scale}):null;
  if(orbit){project=orbit.project;this.project=project;this.orbitTransform=orbit.transform;}
  else{
  this.hitFacesStale=false;
@@ -998,6 +913,10 @@ export class GarageRenderer{
    }else if(frameFaces && frameFaces!==this.faces){
      for(const f of frameFaces)if(inFrame(f))for(const p of f.points)include(project(p));
    }else for(const f of this.hitFaces)if(inFrame(f))for(const q of f.projected)include(q);
+   // A part carried out of the view returns to it with the next fit (orbit, zoom or resize).
+   // While the placement holds (below) the camera stays where the part was dropped.
+   const moved=this.partPositions;
+   if(moved?.size)for(const f of this.hitFaces)if(f.motionKey&&moved.has(f.motionKey))for(const q of f.projected)include(q);
    const top=this.canvas.clientWidth>0 && rect.height>=360?68:13, bottom=35, usable=Math.max(1,h-top-bottom);
    this.placementArea={left:6,right:w-6,top:top+2,bottom:h-bottom-2};
    const ratio=Math.min(w*.86/Math.max(1,maxX-minX),usable*.90/Math.max(1,maxY-minY))*this.zoom;

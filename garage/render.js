@@ -844,7 +844,8 @@ export class GarageRenderer{
    geometryKey=sceneKey+JSON.stringify([this.hoverHit?.part,this.hoverHit?.instance]);
    // Everything but the dragged part's own position: while it holds, the drag path draws (drag-frame.js).
    const moving=this.drag?.move&&this.drag.moved&&this.drag.key;
-   if(moving)dragKey=frameKeys(placed?.filter(([key])=>key!==moving)||null)[1]+JSON.stringify([moving,this.hoverHit?.part]);
+   const others=moving&&placed?.filter(([key])=>key!==moving);
+   if(moving)dragKey=frameKeys(others?.length?others:null)[1]+JSON.stringify([moving,this.hoverHit?.part]);
    const frameKey=baseFrame+geometryKey;
    if(!this.focusPan&&!this.focusTransition&&this.completedFrame===frameKey)return;
    const fastHover=this.hoverRaster?.baseFrame===baseFrame&&!this.focusPan&&!this.focusTransition;

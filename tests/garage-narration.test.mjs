@@ -1,7 +1,8 @@
 import {speechChunks,inputTokens,pcmWave} from '../garage/voice/speech.js';
+import {VOICE_FILES,VOICE_BYTES} from '../garage/voice/player.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import {garageControlHelp,localNarrator,phraseIndex,recordedRanges,spokenText,voiceKey} from '../shared/narration-voice.js';
 
 import {FLEET} from '../garage/fleet.js';
@@ -116,4 +117,9 @@ test('generated PCM is playable as 24 kHz mono Wave audio',async()=>{
   assert.equal(wave.type,'audio/wav');assert.equal(bytes.toString('ascii',0,4),'RIFF');
   assert.equal(bytes.readUInt32LE(24),24000);assert.equal(bytes.readUInt32LE(40),6);
   assert.equal(bytes.readInt16LE(46),0);assert.equal(bytes.readInt16LE(48),32767);
+});
+
+test('the voice download size shown before loading matches the runtime files',()=>{
+  for(const [name,size] of Object.entries(VOICE_FILES))assert.equal(statSync(new URL('../garage/voice/runtime/'+name,import.meta.url)).size,size,name);
+  assert.equal(VOICE_BYTES,Object.values(VOICE_FILES).reduce((a,b)=>a+b,0));
 });

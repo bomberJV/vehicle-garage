@@ -104,24 +104,27 @@ function add(target) {
   else if(target.id==='hover-detail') anchor.parentElement.append(b);
   else anchor.append(b);
   updateButton(b,target);
-  b.addEventListener('click',()=>{if(active?.button===b)stop();else play(b,target);});
+  b.addEventListener('click',()=>{if(active?.button===b)stop(true);else play(b,target);});
 }
 
 let statusElement,statusTimeout;
-function report(message) {
+function report(message,linger=true) {
   if(!statusElement){
     statusElement=document.createElement('div');statusElement.className='listen-status';statusElement.dataset.listening='status';
     statusElement.setAttribute('role','status');document.body.append(statusElement);
   }
   clearTimeout(statusTimeout);statusElement.textContent=message;
-  statusTimeout=setTimeout(()=>{statusElement.textContent='';},6500);
+  if(linger)statusTimeout=setTimeout(()=>{statusElement.textContent='';},6500);
 }
-function stop() {
+let prompt=null;
+function stop(cancel=false) {
   session++;fetcher?.abort();fetcher=null;
   media.onended=media.onerror=null;
   media.pause();media.removeAttribute('src');media.load();
   if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl='';}
   if(utterance){utterance.onend=utterance.onerror=null;window.speechSynthesis?.cancel();utterance=null;}
+  if(cancel)voiceModule?.then(voice=>voice.cancelVoice()).catch(()=>{});
+  prompt?.(false);
   if(active){updateButton(active.button,active.target);active=null;}
   if(statusElement)statusElement.textContent='';
 }
@@ -144,17 +147,6 @@ async function recording([pack,offset,length,bank=collection],signal) {
   // Simple local HTTP servers may return the full bank in response to a range request.
   if(wholeFiles.size>=3)wholeFiles.delete(wholeFiles.keys().next().value);
   wholeFiles.set(url.href,data);return restore(data.slice(offset,offset+length));
-}
-async function playRecordings(lines,ticket,signal) {
-  const index=await loadIndex();if(ticket!==session)return;
-  const playlist=[];
-  for(const line of lines){const matches=recordedRanges(line,index);if(!matches)throw Error('missing');playlist.push(...matches);}
-  if(!playlist.length)throw Error('missing');
-  for(const range of playlist) {
-    if(ticket!==session)return;
-    const blob=await recording(range,signal);if(ticket!==session)return;
-    await playBlob(blob,ticket,signal);
-  }
 }
 function playBlob(blob,ticket,signal){
   if(ticket!==session||signal.aborted)return Promise.resolve();
@@ -190,6 +182,104 @@ function playNative(voice,lines,ticket,signal) {
     next();
   });
 }
+// A passage plays from its page's recordings when they hold every line. Lines without one use the
+// same neural voice in this browser (the recordings were made with it): a 37 MB download that starts
+// only after a listener has chosen such a passage, shows its size and progress, and on a touch
+// screen, a cellular or Save-Data connection waits for a yes. The device's own US English voice
+// stands in when the download is declined or unavailable. The garage reads with its own narrator.
+let voiceModule=null,declined=false,consented=false;
+const loadVoice=()=>voiceModule??=import('../garage/voice/player.js').catch(error=>{voiceModule=null;throw error;});
+const neuralOnly=()=>collection==='garage'||!!document.querySelector('meta[name="playground-neural-voice"]');
+const neuralAllowed=()=>document.querySelector('meta[name="playground-narration"]')?.content!=='recorded';
+const megabytes=bytes=>Math.round(bytes/1e6);
+function askFirst() {
+  const link=navigator.connection||{};
+  return !!(link.saveData||link.type==='cellular'||/(^|-)[23]g$/.test(link.effectiveType||'')||matchMedia('(hover: none) and (pointer: coarse)').matches);
+}
+function ask(size,button) {
+  prompt?.(false);
+  return new Promise(resolve=>{
+    const box=document.createElement('div');box.className='listen-prompt';box.dataset.listening='prompt';
+    box.setAttribute('role','group');box.setAttribute('aria-label','Narrator voice');
+    const text=document.createElement('p');text.id='listen-prompt-text';
+    text.textContent=`This passage has no recording yet. The narrator voice reads it on this device after a one-time ${size}\u00a0MB download.`;
+    const yes=document.createElement('button');yes.type='button';yes.textContent=`Download (${size}\u00a0MB)`;
+    const no=document.createElement('button');no.type='button';no.textContent='Not now';
+    for(const choice of [yes,no])choice.setAttribute('aria-describedby',text.id);
+    const actions=document.createElement('div');actions.append(yes,no);
+    box.append(text,actions);document.body.append(box);
+    prompt=answer=>{if(!prompt)return;prompt=null;box.remove();if(button.isConnected&&box.contains(document.activeElement))button.focus();resolve(answer);};
+    const answered=answer=>()=>{const close=prompt;if(answer)button.focus();close?.(answer);};
+    yes.addEventListener('click',answered(true));no.addEventListener('click',answered(false));
+    yes.focus();
+  });
+}
+// The voice module when a passage may use the neural voice, or null to use the device's voice.
+let stored=false;
+async function neuralVoice(button,ticket) {
+  if(!neuralAllowed())return null;
+  const voice=await loadVoice();
+  if(ticket!==session)return null;
+  stored=voice.voiceReady()||await voice.voiceStored();
+  if(stored||consented)return voice;
+  if(declined&&localNarrator(window.speechSynthesis?.getVoices()||[]))return null;
+  const yes=!askFirst()||await ask(megabytes(voice.VOICE_BYTES),button);
+  if(ticket!==session)return null;
+  declined=!yes;consented=yes;return yes?voice:null;
+}
+function showProgress(ticket) {
+  let shown=false,last=0;
+  return ({loaded,total,ready,preparing})=>{
+    if(ticket!==session)return;
+    if(ready){if(shown)report('',false);shown=false;return;}
+    // A status region is read aloud: update it every two seconds at most.
+    const now=performance.now();if(shown&&loaded&&!preparing&&now-last<2000)return;
+    shown=true;last=now;
+    report(stored||preparing?'Preparing the narrator voice…':loaded?`Downloading the narrator voice: ${megabytes(loaded)} of ${megabytes(total)}\u00a0MB…`:`Downloading the narrator voice (${megabytes(total)}\u00a0MB)…`,false);
+  };
+}
+async function plan(lines) {
+  if(neuralOnly()){
+    const known=await (await loadVoice()).recordedLines(lines);
+    return lines.map((line,i)=>({line,ranges:null,garage:known[i]}));
+  }
+  let index=null;
+  try{index=await loadIndex();}catch{}
+  return lines.map(line=>({line,ranges:index&&recordedRanges(line,index)}));
+}
+const unrecorded=step=>!step.ranges&&!step.garage;
+// Plays the passage; returns which voice read its unrecorded lines.
+async function speak(steps,ticket,signal,voice,device) {
+  const progress=showProgress(ticket),played=blob=>{progress({ready:true});return playBlob(blob,ticket,signal);};
+  let used='recorded';
+  // Load the voice while the passage's first recorded lines play.
+  if(voice&&!unrecorded(steps[0]))voice.prepareVoice(progress);
+  for(let i=0;i<steps.length;){
+    if(ticket!==session)return;
+    if(steps[i].ranges){
+      for(const range of steps[i++].ranges){const blob=await recording(range,signal);if(ticket!==session)return;await playBlob(blob,ticket,signal);}
+      continue;
+    }
+    if(steps[i].garage&&!voice){
+      await (await loadVoice()).playGarageVoice([steps[i++].line],signal,played,null,{generate:false});
+      continue;
+    }
+    let end=i;while(end<steps.length&&!steps[end].ranges&&(voice||!steps[end].garage))end++;
+    const run=steps.slice(i,end).map(step=>step.line);i=end;
+    if(voice){
+      try{await voice.playGarageVoice(run,signal,played,progress);used='voice';continue;}
+      catch(error){
+        if(ticket!==session||signal.aborted)return;
+        device=localNarrator(window.speechSynthesis?.getVoices()||[]);voice=null;
+        if(!device)throw Error('voice-runtime');
+        report('Using the device’s US English voice.');
+      }
+    }
+    if(!device)throw Error('missing');
+    await playNative(device,run,ticket,signal);used='device';
+  }
+  return used;
+}
 async function play(button,target) {
   stop();const ticket=session;
   const lines=phrases(target);active={button,target,snapshot:lines.join('\n')};fetcher=new AbortController();const signal=fetcher.signal;
@@ -198,37 +288,21 @@ async function play(button,target) {
   media.src='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQQAAAAAAAAA';
   media.play().catch(()=>{});
   try {
-    const neural=document.querySelector('meta[name="playground-narration"]')?.content!=='recorded';
-    if(neural){
-      try{
-        const {playGarageVoice}=await import('../garage/voice/player.js');
-        let announced=false;
-        await playGarageVoice(lines,signal,blob=>{
-          if(statusElement)statusElement.textContent='';
-          return playBlob(blob,ticket,signal);
-        },()=>{
-          if(!announced){announced=true;report('Preparing the narrator on this device…');}
-        });
-        if(ticket===session)stop();
-        return;
-      }catch{
-        if(ticket!==session)return;
-        const backup=localNarrator(window.speechSynthesis?.getVoices()||[]);
-        if(!backup){
-          if(collection==='garage'||document.querySelector('meta[name="playground-neural-voice"]'))throw Error('voice-runtime');
-          await playRecordings(lines,ticket,signal);if(ticket===session)stop();return;
-        }
-        report('Using the device’s US English voice.');await playNative(backup,lines,ticket,signal);
-        if(ticket===session)stop();return;
+    const steps=await plan(lines);if(ticket!==session)return;
+    let voice=null,device=null;
+    if(steps.some(unrecorded)){
+      voice=await neuralVoice(button,ticket);if(ticket!==session)return;
+      if(!voice){
+        device=localNarrator(window.speechSynthesis?.getVoices()||[]);
+        if(!device)throw Error(neuralAllowed()?'declined':'missing');
+        report('Using the device’s US English voice.');
       }
     }
-    const voice=localNarrator(window.speechSynthesis?.getVoices()||[]);
-    if(voice){try{await playNative(voice,lines,ticket,signal);if(ticket===session)stop();return;}catch{if(ticket!==session)return;}}
-    await playRecordings(lines,ticket,signal);
+    await speak(steps,ticket,signal,voice,device);
     if(ticket===session)stop();
   } catch(err) {
     if(ticket!==session)return;stop();
-    report(err.message==='voice-runtime'?'The narrator could not load. Check the connection or open the complete project download.':err.message==='missing'?'This passage needs a local US English voice on this device.':'The narration could not play. Try the speaker again.');
+    report(err.message==='voice-runtime'?'The narrator could not load. Check the connection or open the complete project download.':err.message==='missing'?'This passage needs a local US English voice on this device.':err.message==='declined'?'This passage plays once the narrator voice is downloaded.':'The narration could not play. Try the speaker again.');
   }
 }
 
@@ -265,5 +339,5 @@ new MutationObserver(records=>{
     if(active && !active.button.isConnected)stop();
   }
 }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden']});
-window.addEventListener('pagehide',stop);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active)stop();});
+window.addEventListener('pagehide',()=>stop(true));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active)stop(true);});

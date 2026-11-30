@@ -1,5 +1,6 @@
 import {roadSystems} from './road-service-data.js';
-import {drawStudioContactShadow,hasStudioFinish} from './studio-finish.js';
+import {hasStudioFinish} from './studio-finish.js';
+import {drawStudioFloor} from './studio-floor.js';
 import {studioTheme,onStudioTheme} from './studio-theme.js';
 import {drawG500SteeringLinkage} from './g500-steering-gear.js';
 import {shellFragmentShader} from './shell-depth.js';
@@ -1044,23 +1045,9 @@ export class GarageRenderer{
  }
  }
  const focused=Boolean(this.inspection?.detailView||this.inspection?.onlyPart||(this.isolate&&this.inspection?.assembly));
- if(!focused){
-   ctx.strokeStyle=studioTheme()[this.blueprint?'blueprintGrid':'grid'];ctx.lineWidth=1;
-   const floor=this.meshCache?.groundZ||0;
-   for(let n=-8;n<=8;n++){
-     for(const line of [[[n,-8,floor],[n,8,floor]],[[-8,n,floor],[8,n,floor]]]){
-       const [a,b]=line.map(project);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-     }
-   }
-   if(hasStudioFinish(this.build.vehicle)&&!this.blueprint&&!this.inspection?.expanded&&!this.partPositions?.size&&ctx.transform){
-     drawStudioContactShadow(ctx,project,floor,this.build.vehicle);
-   }else{
-     const center=project([0,0,floor]),edge=project([1,0,floor]),radius=Math.max(1,Math.hypot(edge.x-center.x,edge.y-center.y)*v.length*.46);
-     ctx.save();ctx.translate(center.x,center.y);ctx.scale(1,.23);
-     const shadow=ctx.createRadialGradient(0,0,0,0,0,radius);shadow.addColorStop(0,'#0008');shadow.addColorStop(1,'#0000');
-     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();ctx.restore();
-   }
- }
+ // The floor fades out toward eye level and is not drawn from below (studio-floor.js).
+ if(!focused)drawStudioFloor(ctx,project,{near,floor:this.meshCache?.groundZ||0,vehicle:this.build.vehicle,length:v.length,blueprint:this.blueprint,
+   contact:hasStudioFinish(this.build.vehicle)&&!this.blueprint&&!this.inspection?.expanded&&!this.partPositions?.size&&Boolean(ctx.transform)});
  if(this.orbitTransform)this.captureHover=false;
  if(this.captureHover&&typeof document!=='undefined'&&this.canvas.getContext){
    const back=this.hoverBackdrop??=document.createElement('canvas');

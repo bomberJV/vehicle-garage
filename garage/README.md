@@ -50,7 +50,9 @@ The 1998 and 2023 Porsche Cabriolets have different spoiler assemblies. The 993 
 
 ## Narration
 
-The speaker beside a passage reads it with Bruno, an American male neural voice. Frequently used labels and introductions play immediately from recordings made with the same voice. A passage without a recording needs the voice engine, a one-time 37 MB download that the page names before it starts and shows as it loads. On a touch screen or a cellular or Save-Data connection the page asks first; without the download, a local US English voice on the device reads the passage. The engine then stays in the browser's cache storage, so later passages and visits generate audio on the device without downloading it again. Click the speaker again to stop. The standalone download includes the voice model, runtime and phonemizer. A browser with WebAssembly and module workers can read new passages offline from a local HTTP server.
+Narration is off for now (since 2026-11-30). The switch is `ON` in `tools/narration-switch.mjs`; with it off, no speaker appears and no narration script, recording or voice file loads. Set it to `true` and run `node tools/narration-switch.mjs` to bring narration back.
+
+With narration on, the speaker beside a passage reads it with Bruno, an American male neural voice. Frequently used labels and introductions play immediately from recordings made with the same voice. A passage without a recording needs the voice engine, a one-time 37 MB download that the page names before it starts and shows as it loads. On a touch screen or a cellular or Save-Data connection the page asks first; without the download, a local US English voice on the device reads the passage. The engine then stays in the browser's cache storage, so later passages and visits generate audio on the device without downloading it again. Click the speaker again to stop. The standalone download includes the voice model, runtime and phonemizer. A browser with WebAssembly and module workers can read new passages offline from a local HTTP server.
 
 ## Run
 

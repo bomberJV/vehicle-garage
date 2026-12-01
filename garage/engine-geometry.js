@@ -1,22 +1,22 @@
-import {m113Stations,m113CrankZ,m113PanRail,m113PanOutline,drawM113Group} from './g500-m113-geometry.js';
-import {drawG500GearboxCase} from './g500-propeller-shafts.js';
-import {sharedOilKeys,drawG500EngineOilPart} from './g500-oil-circuits.js';
-import {drawG500ElectronicShared} from './g500-electronic-network.js';
+import {m113Stations$g500_m113_geometry as m113Stations,m113CrankZ$g500_m113_geometry as m113CrankZ,m113PanRail$g500_m113_geometry as m113PanRail,m113PanOutline$g500_m113_geometry as m113PanOutline,drawM113Group$g500_m113_geometry as drawM113Group} from './vehicle-stubs.js';
+import {drawG500GearboxCase$g500_propeller_shafts as drawG500GearboxCase} from './vehicle-stubs.js';
+import {sharedOilKeys$g500_oil_circuits as sharedOilKeys,drawG500EngineOilPart$g500_oil_circuits as drawG500EngineOilPart} from './vehicle-stubs.js';
+import {drawG500ElectronicShared$g500_electronic_network as drawG500ElectronicShared} from './vehicle-stubs.js';
 import {drawRoadBrakeMaster} from './road-service-systems.js';
 import {battery as serviceBattery} from './road-service-geometry.js';
 import {roadSystems} from './road-service-data.js';
-import {drawG500BrakeHydraulics} from './g500-brake-hydraulics.js';
+import {drawG500BrakeHydraulics$g500_brake_hydraulics as drawG500BrakeHydraulics} from './vehicle-stubs.js';
 import {engineShapes as tools,tone} from './engine-shapes.js';
-import {m54InstalledPoint,m54InstalledHeight,m54EngineX} from './bmw-m54-installation.js';
-import {drawM54FuelRail,drawM54Injectors} from './bmw-m54-fuel-rail.js';
-import {drawE46Gearbox} from './e46-running-gear.js';
+import {m54InstalledPoint$bmw_m54_installation as m54InstalledPoint,m54InstalledHeight$bmw_m54_installation as m54InstalledHeight,m54EngineX$bmw_m54_installation as m54EngineX} from './vehicle-stubs.js';
+import {drawM54FuelRail$bmw_m54_fuel_rail as drawM54FuelRail,drawM54Injectors$bmw_m54_fuel_rail as drawM54Injectors} from './vehicle-stubs.js';
+import {drawE46Gearbox$e46_running_gear as drawE46Gearbox} from './vehicle-stubs.js';
 import {m54Dress} from './bmw-m54-bay.js';
-import {drawG500InductionCircuit,drawG500CoolingCircuit} from './g500-flow.js';
-import {drawG500ExhaustManifold} from './g500-exhaust.js';
-import {drawG500AcCompressor} from './g500-comfort-parts.js';
-import {g500Ignition,g500FluidAccess} from './g500-engine-bay.js';
-import {F350_ENGINE,drawE4OD} from './f350-powertrain.js';
-import {drawF350EngineParts,f350Cams} from './f350-engine-bay.js';
+import {drawG500InductionCircuit$g500_flow as drawG500InductionCircuit,drawG500CoolingCircuit$g500_flow as drawG500CoolingCircuit} from './vehicle-stubs.js';
+import {drawG500ExhaustManifold$g500_exhaust as drawG500ExhaustManifold} from './vehicle-stubs.js';
+import {drawG500AcCompressor$g500_comfort_parts as drawG500AcCompressor} from './vehicle-stubs.js';
+import {g500Ignition$g500_engine_bay as g500Ignition,g500FluidAccess$g500_engine_bay as g500FluidAccess} from './vehicle-stubs.js';
+import {F350_ENGINE$f350_powertrain as F350_ENGINE,drawE4OD$f350_powertrain as drawE4OD} from './vehicle-stubs.js';
+import {drawF350EngineParts$f350_engine_bay as drawF350EngineParts,f350Cams$f350_engine_bay as f350Cams} from './vehicle-stubs.js';
 import {baseVehicle,withVariants} from './vehicle-variants.js';
 /* Component geometry for the engine-bay explorer. This is a source-informed
    layout model, not a scanned engine, assembly tolerance or service drawing.

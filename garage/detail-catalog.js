@@ -1,32 +1,32 @@
-import {getBmwLighting} from './bmw-light-studies.js';
-import {getBmwCabinDetail} from './bmw-cabin-closures.js';
-import {getBmwFuelDetail} from './bmw-fuel-system.js';
-import {getM54DisaDetail} from './bmw-disa-study.js';
-import {getCivilAirframeService} from './civil-airframe-services.js';
-import {getCivilServiceDetail} from './civil-service-studies.js';
-import {getPorscheCrankcaseDetail} from './porsche-crankcase.js';
-import {getG500LampDetail} from './g500-light-studies.js';
-import {getBikeDetail} from './bike-studies.js';
+import {getBmwLighting$bmw_light_studies as getBmwLighting} from './vehicle-stubs.js';
+import {getBmwCabinDetail$bmw_cabin_closures as getBmwCabinDetail} from './vehicle-stubs.js';
+import {getBmwFuelDetail$bmw_fuel_system as getBmwFuelDetail} from './vehicle-stubs.js';
+import {getM54DisaDetail$bmw_disa_study as getM54DisaDetail} from './vehicle-stubs.js';
+import {getCivilAirframeService$civil_airframe_services as getCivilAirframeService} from './vehicle-stubs.js';
+import {getCivilServiceDetail$civil_service_studies as getCivilServiceDetail} from './vehicle-stubs.js';
+import {getPorscheCrankcaseDetail$porsche_crankcase as getPorscheCrankcaseDetail} from './vehicle-stubs.js';
+import {getG500LampDetail$g500_light_studies as getG500LampDetail} from './vehicle-stubs.js';
+import {getBikeDetail$bike_studies as getBikeDetail} from './vehicle-stubs.js';
 import {getRoadDetail} from './road-mechanisms.js';
-import {getSaturnDetail} from './saturn-detail.js';
-import {getSpaceEnvironment} from './space-environment.js';
-import {getSpaceDetail} from './space-detail.js';
+import {getSaturnDetail$saturn_detail as getSaturnDetail} from './vehicle-stubs.js';
+import {getSpaceEnvironment$space_environment as getSpaceEnvironment} from './vehicle-stubs.js';
+import {getSpaceDetail$space_detail as getSpaceDetail} from './vehicle-stubs.js';
 import {getFleetDetail} from './fleet-detail.js';
 import {getPistonDetail} from './piston-study.js';
 import {getRoadConstruction} from './road-construction.js';
 
-import {getPorscheCoolingDetail} from './porsche-cooling.js';
-import {getPorscheSpoilerDetail} from './porsche-spoilers.js';
-import {getMarinePropulsionDetail} from './marine-propulsion.js';
+import {getPorscheCoolingDetail$porsche_cooling as getPorscheCoolingDetail} from './vehicle-stubs.js';
+import {getPorscheSpoilerDetail$porsche_spoilers as getPorscheSpoilerDetail} from './vehicle-stubs.js';
+import {getMarinePropulsionDetail$marine_propulsion as getMarinePropulsionDetail} from './vehicle-stubs.js';
 import {getDoorDetail} from './door-detail.js';
 import {getFloorDetail} from './floor-trim.js';
 
-import {getSLStudy} from './sl550-studies.js';
-import {getG500M113Internals} from './g500-m113-internals.js';
-import {getG500CatalogStudy} from './g500-catalog-studies.js';
-import {getG500PackStudy} from './g500-packs.js';
-import {getP992CatalogStudy} from './porsche992-catalog-studies.js';
-import {getP992PackStudy} from './p992-packs.js';
+import {getSLStudy$sl550_studies as getSLStudy} from './vehicle-stubs.js';
+import {getG500M113Internals$g500_m113_internals as getG500M113Internals} from './vehicle-stubs.js';
+import {getG500CatalogStudy$g500_catalog_studies as getG500CatalogStudy} from './vehicle-stubs.js';
+import {getG500PackStudy$g500_packs as getG500PackStudy} from './vehicle-stubs.js';
+import {getP992CatalogStudy$porsche992_catalog_studies as getP992CatalogStudy} from './vehicle-stubs.js';
+import {getP992PackStudy$p992_packs as getP992PackStudy} from './vehicle-stubs.js';
 const lookups=[getG500M113Internals,getG500CatalogStudy,getG500PackStudy,getSLStudy,getBmwLighting,getBmwCabinDetail,getBmwFuelDetail,
   getM54DisaDetail,
   getCivilAirframeService,getCivilServiceDetail,

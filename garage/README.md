@@ -58,7 +58,7 @@ With narration on, the speaker beside a passage reads it with Bruno, an American
 
 Serve the extracted project root with `python3 -m http.server 8000`, then open `/garage/`. The source bundle includes the shared styles. ES modules require HTTP; do not open HTML using `file://`.
 
-Run the included tests with `node --test tests/garage*.test.mjs`. They cover cost multiplication, quote replacement, explicitly missing prices, exclusive tire choices, vehicle compatibility filtering, import validation and bounded state, round trips, and export provenance. The repository-wide test file additionally uses the original Site-relative module paths before packaging.
+Run the included tests with `npm test`, which loads every vehicle before the tests start (`tests/load-vehicles.mjs`). They cover cost multiplication, quote replacement, explicitly missing prices, exclusive tire choices, vehicle compatibility filtering, import validation and bounded state, round trips, and export provenance. The repository-wide test file additionally uses the original Site-relative module paths before packaging.
 
 ## The drawing is a concept
 
@@ -80,6 +80,8 @@ Nothing is purchased by this app. External links open supplier pages; no affilia
 - `model.js`: pure validated state and accounting functions.
 - `render.js`: original low-polygon geometry and Canvas projection.
 - `app.js`: interaction, safe DOM construction, saved plans and file exports.
+- `vehicle-loader.js`, `vehicle-stubs.js`, `fleet-index.js`: each vehicle's modules load when it is chosen, not with the page. `node tools/vehicle-modules.mjs` writes these three files; run it after adding a vehicle module or importing one into a shared module.
+- `priorities.js`: opens the priorities board once every vehicle has loaded.
 - `full-screen.js`: the full-screen layout; moves the page's own controls into its panels and puts them back on exit.
 - `app.css` / `index.html`: responsive interface.
 - `SOURCES.md`: evidence and pricing scope.

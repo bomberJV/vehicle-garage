@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test --import ./tests/load-vehicles.mjs tests/*.test.mjs",
+    "vehicles": "node tools/vehicle-modules.mjs"
   }
 }

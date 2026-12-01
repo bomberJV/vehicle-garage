@@ -2,16 +2,16 @@ import {roadSystems} from './road-service-data.js';
 import {hasStudioFinish} from './studio-finish.js';
 import {drawStudioFloor} from './studio-floor.js';
 import {studioTheme,onStudioTheme} from './studio-theme.js';
-import {drawG500SteeringLinkage} from './g500-steering-gear.js';
+import {drawG500SteeringLinkage$g500_steering_gear as drawG500SteeringLinkage} from './vehicle-stubs.js';
 import {shellFragmentShader} from './shell-depth.js';
-import {isWorkbenchPorsche,drawPorscheInstalledServices} from './porsche-installed-services.js';
-import {drawE46WheelAndTire} from './e46-wheels.js';
-import {drawG500InstalledCaliper} from './g500-rotors.js';
-import {drawFrontBearingAtWheel} from './g500-wheel-bearings.js';
+import {isWorkbenchPorsche$porsche_installed_services as isWorkbenchPorsche,drawPorscheInstalledServices$porsche_installed_services as drawPorscheInstalledServices} from './vehicle-stubs.js';
+import {drawE46WheelAndTire$e46_wheels as drawE46WheelAndTire} from './vehicle-stubs.js';
+import {drawG500InstalledCaliper$g500_rotors as drawG500InstalledCaliper} from './vehicle-stubs.js';
+import {drawFrontBearingAtWheel$g500_wheel_bearings as drawFrontBearingAtWheel} from './vehicle-stubs.js';
 import {turn as turnWheelHub,steel as hubSteel,y as lateralAxis} from './mechanism-shapes.js';
-import {drawG500WheelAndTire} from './g500-wheels.js';
-import {drawE46Suspension,drawE46Rotor,drawE46Caliper,e46SuspensionParts} from './e46-running-gear.js';
-import {g500SuspensionParts,drawG500AxleLocation,drawG500InstalledRotor,g500RotorCenter,drawG500Frame} from './g500-underbody.js';
+import {drawG500WheelAndTire$g500_wheels as drawG500WheelAndTire} from './vehicle-stubs.js';
+import {drawE46Suspension$e46_running_gear as drawE46Suspension,drawE46Rotor$e46_running_gear as drawE46Rotor,drawE46Caliper$e46_running_gear as drawE46Caliper,e46SuspensionParts$e46_running_gear as e46SuspensionParts} from './vehicle-stubs.js';
+import {g500SuspensionParts$g500_underbody as g500SuspensionParts,drawG500AxleLocation$g500_underbody as drawG500AxleLocation,drawG500InstalledRotor$g500_underbody as drawG500InstalledRotor,g500RotorCenter$g500_underbody as g500RotorCenter,drawG500Frame$g500_underbody as drawG500Frame} from './vehicle-stubs.js';
 import {installedAccessories} from './installed-accessories.js';
 import {travelFrame} from './exploded-framing.js';
 import {spreadTarget,routePhase} from './compact-explosion.js';
@@ -31,19 +31,19 @@ import {origin, planSeparation, displaced, intersects, allowedTravel, slidingTra
 import {planTravel,offsetAt} from './explosion-travel.js';
 import {bindViewerInput,refreshPointerHover} from './viewer-input.js';
 import {vehicleServiceAssemblies,drawVehicleService} from './vehicle-service.js';
-import {getG500Differentials,drawG500Differentials} from './g500-differentials.js';
+import {getG500Differentials$g500_differentials as getG500Differentials,drawG500Differentials$g500_differentials as drawG500Differentials} from './vehicle-stubs.js';
 import {getRoadDrivetrain, drawRoadDrivetrain} from './road-mechanisms.js';
 import {FLEET} from './fleet.js';
 import {VEHICLES,PAINTS,FINISHES,PARTS} from './catalog.js';
-import {buildBmwExterior} from './exterior-bmw.js';
-import {buildE90Exterior} from './exterior-e90.js';
+import {buildBmwExterior$exterior_bmw as buildBmwExterior} from './vehicle-stubs.js';
+import {buildE90Exterior$exterior_e90 as buildE90Exterior} from './vehicle-stubs.js';
 import {buildG500Exterior,buildFordExterior,utilityWheelSpokes} from './exterior-utility.js';
 import {roadWheelSpokes} from './exterior-alloys.js';
 import {wheelDesign} from './wheel-designs.js';
 import {drawWheelFace} from './wheel-faces.js';
 import {buildC63Exterior,buildHrvExterior} from './exterior-modern.js';
 import {buildEngineBay,enginePartOffset} from './engine-geometry.js';
-import {drawF350Frame,drawTwinIBeams,drawTwinIBeamLinkage,drawTwinIBeamCoilSprings,drawTwinIBeamRadiusArms,drawF350RearLeafSprings} from './f350-powertrain.js';
+import {drawF350Frame$f350_powertrain as drawF350Frame,drawTwinIBeams$f350_powertrain as drawTwinIBeams,drawTwinIBeamLinkage$f350_powertrain as drawTwinIBeamLinkage,drawTwinIBeamCoilSprings$f350_powertrain as drawTwinIBeamCoilSprings,drawTwinIBeamRadiusArms$f350_powertrain as drawTwinIBeamRadiusArms,drawF350RearLeafSprings$f350_powertrain as drawF350RearLeafSprings} from './vehicle-stubs.js';
 import {getEngineDefinition} from './engine-data.js';
 import {baseVehicle} from './vehicle-variants.js';
 import {PROBES,paintModel} from './paint-preview.js';
@@ -95,7 +95,7 @@ export class GarageRenderer{
  }
  constructor(canvas,onHotspot){onStudioTheme(()=>this.draw());this.canvas=canvas;this.ctx=canvas.getContext('2d');this.initDepthRenderer();this.onHotspot=onHotspot;this.angle=-.58;this.elevation=.24;this.zoom=1;this.blueprint=false;this.spin=false;this.lights=true;this.hotspots=true;this.dirty=true;this.points=[];this.faces=[];this.build=null;this.last=0;this.drag=null;this.inspection={assembly:null,part:null,expanded:false};this.schematic=true;this.isolate=false;this.currentPart=null;this.resize=new ResizeObserver(()=>this.draw());this.resize.observe(canvas);this.partPositions=new Map();this.mechanismPhase=0;
  this.reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
- this.cacheDraws=true;bindViewerInput(this);requestAnimationFrame(t=>this.frame(t));}
+ this.cacheDraws=true;bindViewerInput(this);this.watchVisibility(canvas);}
  initDepthRenderer(){
  this.surface=document.createElement('canvas');const gl=this.surface.getContext('webgl',{alpha:true,depth:true,antialias:true,premultipliedAlpha:true});this.gl=gl;if(!gl)return;
  const shader=(type,source)=>{const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);return sh;};
@@ -132,13 +132,35 @@ export class GarageRenderer{
    if(this.drawRequest){cancelAnimationFrame(this.drawRequest);this.drawRequest=0;}
    if(stale){this.completedFrame=null;this.draw();}
  }
+ // The frame loop runs only while something moves: Rotate, Play motion, an exploded view's travel,
+ // a part on its way back, the SL roof, or a pan or zoom transition. Setting any of those wakes it
+ // (ANIMATED below); everything else draws on demand (draw, requestDraw). It rests while the canvas
+ // is off screen or the tab is hidden, and picks up where it left off when it is seen again.
+ animating(){
+   return Boolean((this.focusPan||this.mechanismPlaying||this.spin)&&!this.drag||this.slRoofMotion||this.returnMotion||this.motion||this.focusTransition);
+ }
+ wake(){
+   if(this.frameRequest||typeof requestAnimationFrame==='undefined')return;
+   if(this.offscreen||typeof document!=='undefined'&&document.hidden||!this.animating()){this.looping=false;return;}
+   // A loop that rested starts without a time step, so Rotate and Play motion don't jump.
+   if(!this.looping)this.last=null;
+   this.looping=true;
+   this.frameRequest=requestAnimationFrame(t=>{this.frameRequest=0;this.frame(t);});
+ }
+ watchVisibility(canvas){
+   if(typeof IntersectionObserver==='function'){
+     this.visibility=new IntersectionObserver(entries=>{this.offscreen=!entries[entries.length-1].isIntersecting;this.wake();});
+     this.visibility.observe(canvas);
+   }
+   if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>this.wake());
+ }
  frame(t){
-   const dt=Math.max(0,Math.min(60,t-this.last));this.last=t;
+   const dt=this.last==null?0:Math.max(0,Math.min(60,t-this.last));this.last=t;
    let redraw=false;
-   if(!document.hidden){
+   if(!document.hidden&&!this.offscreen){
      if(this.focusPan&&!this.drag){
        if(this.focusPan.image&&t-this.focusPan.start<350){
-         this.paintPan(t);requestAnimationFrame(x=>this.frame(x));return;
+         this.paintPan(t);this.wake();return;
        }
        redraw=true;
      }
@@ -161,8 +183,8 @@ export class GarageRenderer{
      if(this.spin&&!this.drag){this.angle+=dt*.0002;redraw=true;}
    }
    if(redraw){this.draw();refreshPointerHover(this);}
-   else if(this.focusTransition && !document.hidden)this.paintFocusFrame(t);
-   requestAnimationFrame(x=>this.frame(x));
+   else if(this.focusTransition && !document.hidden && !this.offscreen)this.paintFocusFrame(t);
+   this.wake();
  }
  setBuild(b){
    if(this.build?.vehicle==='sl550'&&b.vehicle==='sl550'&&this.build.roofPosition!==b.roofPosition&&!this.reducedMotion?.matches){
@@ -995,6 +1017,14 @@ export class GarageRenderer{
    this.draw();
    return (this.focusTransition?.destination||this.canvas).toDataURL('image/png');
  }
+}
+// Starting any of these motions wakes the frame loop; so does ending a drag, after which Rotate or
+// Play motion carries on.
+const ANIMATED=['spin','mechanismPlaying','motion','returnMotion','slRoofMotion','focusPan','focusTransition','drag'];
+for(const key of ANIMATED){
+  const slot=Symbol(key);
+  Object.defineProperty(GarageRenderer.prototype,key,{configurable:true,enumerable:false,
+    get(){return this[slot];},set(value){this[slot]=value;this.wake();}});
 }
 // 1993 F-350 2WD chassis: frame rails that rise over the Sterling axle, Twin
 // I-Beam front axle, rear leaf springs and the shared shock absorbers.

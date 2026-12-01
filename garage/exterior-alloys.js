@@ -1,7 +1,7 @@
 // Face depth is measured outboard from the spoke plane. All spokes are solids
 // with an outer face and side walls. The vent spaces between spokes are empty.
 import {tint} from './exterior-coachwork.js';
-import {style43Face} from './e46-wheels.js';
+import {style43Face$e46_wheels as style43Face} from './vehicle-stubs.js';
 import {baseVehicle} from './vehicle-variants.js';
 
 export function roadWheelSpokes(r,{vehicle,x,y,z,side,rim,finish}){

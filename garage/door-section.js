@@ -1,7 +1,7 @@
 import {part,study,turn,sleeve,cyl,tint} from './mechanism-shapes.js';
 import {pipe} from './road-primitives.js';
 import {glazingFace} from './surface-materials.js';
-import {drawG500WindowLift} from './g500-window-lifter.js';
+import {drawG500WindowLift$g500_window_lifter as drawG500WindowLift} from './vehicle-stubs.js';
 import {link} from './door-hardware.js';
 
 const metal='#9baeb1',black='#303c42',seal='#505658',tan='#c4ac88',dark='#444e51',bronze='#b3a074';

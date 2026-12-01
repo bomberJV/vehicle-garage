@@ -1,19 +1,21 @@
-import {headlamp993} from './porsche993-trim.js';
-import {coupeShape,porscheDeckPoint} from './porsche-coachwork.js';
-import {classicTailpipe,classicTailpipeEnd} from './porsche993-body-profile.js';
-import {roofPoint,roofSections} from './porsche-raised-top.js';
+import {headlamp993$porsche993_trim as headlamp993} from './vehicle-stubs.js';
+import {coupeShape$porsche_coachwork as coupeShape,porscheDeckPoint$porsche_coachwork as porscheDeckPoint} from './vehicle-stubs.js';
+import {classicTailpipe$porsche993_body_profile as classicTailpipe,classicTailpipeEnd$porsche993_body_profile as classicTailpipeEnd} from './vehicle-stubs.js';
+import {roofPoint$porsche_raised_top as roofPoint,roofSections$porsche_raised_top as roofSections} from './vehicle-stubs.js';
 import {barrel,tint} from './road-primitives.js';
-import {G500_FRONT} from './g500-lamps.js';
-import {e90AccessoryDraw,e90AccessoryOffsets} from './e90-accessory-geometry.js';
-import {sl550AccessoryDraw,sl550AccessoryOffsets} from './sl550-accessory-geometry.js';
-import {cabrio996Draw,p996AccessoryOffsets} from './p996-accessory-geometry.js';
+import {G500_FRONT$g500_lamps as G500_FRONT} from './vehicle-stubs.js';
+import {e90AccessoryDraw$e90_accessory_geometry as e90AccessoryDraw,e90AccessoryOffsets$e90_accessory_geometry as e90AccessoryOffsets} from './vehicle-stubs.js';
+import {sl550AccessoryDraw$sl550_accessory_geometry as sl550AccessoryDraw,sl550AccessoryOffsets$sl550_accessory_geometry as sl550AccessoryOffsets} from './vehicle-stubs.js';
+import {cabrio996Draw$p996_accessory_geometry as cabrio996Draw,p996AccessoryOffsets$p996_accessory_geometry as p996AccessoryOffsets} from './vehicle-stubs.js';
 
 const black='#303638',rubber='#24292a',steel='#596265',bright='#aeb8b9',dark='#444c4f';
 const TAU=Math.PI*2;
 const offsets={headlamps:[-.32,0,.24],carrier:[0,0,.48],skiCarrier:[0,0,.48],strutBrace:[-.30,0,.30],tailpipes:[.28,0,-.04],windDeflector:[.10,0,.42],sillGuards:[0,0,.22],guard:[-.65,0,0],ladder:[.48,-.37,.06],snorkel:[0,.56,.08],aux:[-.23,0,.47],display:[-.40,0,-.10]};
-Object.assign(offsets,sl550AccessoryOffsets);
 
-export function defaultAccessoryOffset(kind){return offsets[kind]??e90AccessoryOffsets[kind]??p996AccessoryOffsets[kind];}
+// The SL, E90 and 996 tables are read when asked for: their modules load with those vehicles.
+export function defaultAccessoryOffset(kind){
+  return (Object.hasOwn(sl550AccessoryOffsets,kind)?sl550AccessoryOffsets[kind]:offsets[kind])??e90AccessoryOffsets[kind]??p996AccessoryOffsets[kind];
+}
 
 function linkRings(r,rings,top,side){
   const n=rings[0].length;
@@ -276,10 +278,8 @@ const cabrio993Draw={
     for(const side of [-1,1])headlamp993(r,coupeShape[0],side,paint,porscheDeckPoint,true);
   }
 };
-const fieldDraw={g500:g500Draw,porsche993cab:cabrio993Draw,porsche996cab:cabrio996Draw};
-fieldDraw.bmw328xi=e90AccessoryDraw;
-fieldDraw.sl550=sl550AccessoryDraw;
+const fieldDraw={g500:()=>g500Draw,porsche993cab:()=>cabrio993Draw,porsche996cab:()=>cabrio996Draw,bmw328xi:()=>e90AccessoryDraw,sl550:()=>sl550AccessoryDraw};
 export function drawFieldAccessory(r,vehicle,kind,paint){
-  const draw=fieldDraw[vehicle]?.[kind];
+  const draw=fieldDraw[vehicle]?.()?.[kind];
   if(draw)r.tag('accessories.'+kind,()=>draw(r,paint));
 }

@@ -6,7 +6,7 @@ Inspect and assemble vehicles in a browser-based 3D workbench.
 
 From the repository root, run `python -m http.server 8000` and open [The Garage](http://localhost:8000/garage/).
 
-Run `node --test tests/*.test.mjs` with Node 22 or newer.
+Run `npm test` with Node 22 or newer. It loads every vehicle before the tests start (`tests/load-vehicles.mjs`).
 
 [Controls, source notes and limitations](garage/README.md) · [Portfolio](https://brandonfhuang.com)
 

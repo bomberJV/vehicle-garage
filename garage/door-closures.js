@@ -2,7 +2,7 @@ import {part,study,sleeve,cyl,tint} from './mechanism-shapes.js';
 import {pipe} from './road-primitives.js';
 import {glazingFace} from './surface-materials.js';
 import {references} from './door-profiles.js';
-import {g500CargoStudy} from './g500-cargo-study.js';
+import {g500CargoStudy$g500_cargo_study as g500CargoStudy} from './vehicle-stubs.js';
 import {baseVehicle,withVariants} from './vehicle-variants.js';
 
 const closures={

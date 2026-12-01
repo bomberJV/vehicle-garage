@@ -92,7 +92,9 @@ test('the Garage links to priorities and board sections and controls are accessi
   for(const id of ['requests','vehicles','priority-query','priority-status','board-count'])assert(page.includes('id="'+id+'"'));
   for(const id of ['priority-query','priority-status'])assert(page.includes('for="'+id+'"'));
   assert.match(page,/id="board-count" aria-live="polite"/);
-  for(const file of ['priority-board.css','priority-board.js'])assert(page.includes('"./'+file+'"'));
+  for(const file of ['priority-board.css','priorities.js'])assert(page.includes('"./'+file+'"'));
+  // The page's script loads every vehicle, then the board.
+  assert.match(readFileSync(new URL('priorities.js',directory),'utf8'),/await loadAllVehicles\(\);\s*await import\('\.\/priority-board\.js'\);/);
   assert.match(page,/href="\.\/index.html#workbench"/);
 });
 

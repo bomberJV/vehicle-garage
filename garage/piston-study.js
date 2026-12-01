@@ -1,4 +1,4 @@
-import {m113Slider} from './g500-m113-geometry.js';
+import {m113Slider$g500_m113_geometry as m113Slider} from './vehicle-stubs.js';
 // Single-cylinder slider crank. The cutaway stands upright to expose the linkage on every engine.
 const source={label:'MAHLE · piston and connecting rod',url:'https://www.mahle-aftermarket.com/media/local-media-north-america/pdfs-%26-thumbnails/catalogs-and-literature/pistons-and-rings/pi-20-09.pdf'};
 const ringSource={label:'MAHLE · piston ring nomenclature',url:'https://www.mahle-aftermarket.com/media/local-media-north-america/pdfs-%26-thumbnails/catalogs-and-literature/pistons-and-rings/pr-40-22.pdf'};

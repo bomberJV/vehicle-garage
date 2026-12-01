@@ -1,4 +1,4 @@
-import {basisLabels,g500Geometry,geometryBoardLink} from './g500-geometry-register.js';
+import {basisLabels$g500_geometry_register as basisLabels,g500Geometry$g500_geometry_register as g500Geometry,geometryBoardLink$g500_geometry_register as geometryBoardLink} from './vehicle-stubs.js';
 import {enableFactoryElevations} from './factory-elevations.js';
 import {dimensionStudies} from './factory-dimensions.js';
 import {bindSLControls} from './sl550-controls.js';
@@ -21,6 +21,8 @@ import {GarageRenderer} from './render.js';
 import {bindZoomSlider} from './zoom-slider.js';
 import {bindFullScreen,wantsFullScreen} from './full-screen.js';
 import {getAssemblies,getAssembly,getComponent} from './assemblies.js';
+import {FLEET_INDEX} from './fleet-index.js';
+import {loadVehicle,vehicleLoaded,warmVehicles} from './vehicle-loader.js';
 const $=id=>document.getElementById(id),KEY='brandon-garage-v1';let build=sanitizeBuild(DEFAULT_BUILD),byVehicle={},saved=[],palette=[],category='all',search='';
 function status(message){$('status').textContent=message;}
 try{
@@ -55,6 +57,21 @@ const initialRoute=new URL(location.href).searchParams;
 let separation=spreadPercent(initialRoute.get('spread'));
 const linkedVehicle=initialRoute.get('vehicle');
 if(Object.hasOwn(VEHICLES,linkedVehicle))build=initialBuild(linkedVehicle);
+// Only the vehicle on show loads with the page; each other vehicle loads when it is chosen.
+try{await loadVehicle(build.vehicle);}
+catch(error){status('The '+VEHICLES[build.vehicle].name+' could not be loaded. Check the connection and reload the page.');throw error;}
+// A vehicle that is not loaded yet is shown once its modules arrive. The latest choice wins.
+let vehicleRequest=0;
+function whenLoaded(id,then){
+  const request=++vehicleRequest;
+  if(vehicleLoaded(id)){then();return;}
+  const message='Loading the '+VEHICLES[id].name+'…';status(message);
+  loadVehicle(id).then(()=>{
+    if(request!==vehicleRequest)return;
+    if($('status').textContent===message)status('');
+    then();
+  },()=>{if(request===vehicleRequest)status('The '+VEHICLES[id].name+' could not be loaded. Check the connection and choose it again.');});
+}
 
 const modelIds=Object.keys(VEHICLES);
 let domainFilter=linkedVehicle?vehicleDomain(build.vehicle):'All';
@@ -65,6 +82,9 @@ try{bodyPrefs=JSON.parse(localStorage.getItem(KEY+'-body')||'{}')||{};}catch{}
 
 function chooseVehicle(id){
   if(!Object.hasOwn(VEHICLES,id))return;
+  whenLoaded(id,()=>showVehicle(id));
+}
+function showVehicle(id){
   byVehicle[build.vehicle]=build;
   build=initialBuild(id);
   category='all';search='';$('search').value='';
@@ -104,7 +124,7 @@ function renderVehicles(){
     const id=lastVariant.get(family.id)||members[0].id,v=VEHICLES[id];
     const b=button('',()=>chooseVehicle(id),'vehicle-choice');
     b.dataset.family=family.id;b.dataset.vehicle=id;b.setAttribute('aria-pressed',String(family===current));
-    const title=family.name||FLEET[id]?.short||v.name;
+    const title=family.name||FLEET_INDEX[id]?.short||v.name;
     if(members.length>1)b.append(el('span','',[...new Set(members.map(item=>VEHICLES[item.id].year))].join(' · ')));
     else if(!title.startsWith(String(v.year)))b.append(el('span','',String(v.year)));
     b.append(el('strong','',title));choices.append(b);
@@ -212,7 +232,7 @@ function renderInfo(){
 function renderCatalog(){const tabs=$('categories');tabs.replaceChildren();for(const c of CATEGORIES){const b=button(c.name,()=>{category=c.id;renderCatalog();});b.setAttribute('aria-pressed',String(c.id===category));tabs.append(b);}const parts=availableParts(build.vehicle).filter(p=>!p.mockup&&(category==='all'||p.category===category)&&`${p.name} ${p.seller} ${p.sku}`.toLowerCase().includes(search.toLowerCase()));const target=$('parts-grid');target.replaceChildren();$('no-results').hidden=parts.length!==0;for(const p of parts){const selected=build.parts.includes(p.id),card=el('article','part-card'+(selected?' is-selected':''));const meta=el('div','part-meta');meta.append(el('span','',p.seller),el('span','',p.type));const icons={wheels:'◉',service:'+',exterior:'⌑',care:'✦'};card.append(meta,el('div','part-mark',icons[p.category]),el('h3','',p.name),el('p','part-sku',p.sku),el('p','part-description',p.description));const fit=el('p','fitment');fit.append(el('b','','Check fitment'),document.createTextNode(p.fit));if(p.fitmentUrl){fit.append(document.createTextNode(' '),external('Fitment listing ↗',p.fitmentUrl));}card.append(fit);const price=el('div','part-price',p.price===null?'Get a quote':money(p.price*p.quantity));price.append(el('small','',p.price===null?'Not yet included in a priced total':`${p.quantity>1?`${p.quantity} × ${money(p.price)} per ${p.unit}`:`1 ${p.unit}`} · snapshot ${CHECKED}`));card.append(price);const actions=el('div','part-buttons');const add=button(selected?'Added ✓':'Add to build +',()=>{build=togglePart(build,p.id);persist();renderRoofControls();renderInspector();renderSheet();renderCatalog();customizer.renderWheels();customizer.renderLift();customizer.renderAccessories();renderer.setBuild(build);status(selected?'Removed from the build.':`${p.name} added${p.price===null?' — a quote is still needed':''}.`);},selected?'active':'');add.setAttribute('aria-pressed',String(selected));actions.append(add,external(p.type==='product'?'View product ↗':p.type==='vehicle results'?'See vehicle results ↗':p.type==='service quote'?'Find a specialist ↗':'Open supplier ↗',p.url));card.append(actions);target.append(card);}}
 function renderTotals(){const a=accounting(build);$('total').textContent=money(a.total);$('sourced-cost').textContent=money(a.sourced);$('quoted-cost').textContent=money(a.quoted);$('budget-bar').style.width=`${build.budget?Math.min(100,a.total/build.budget*100):a.total?100:0}%`;$('budget-bar').style.background=typeof pageTheme!=='undefined'?pageTheme.convert(a.remaining<0?'#a36543':'#58763b'):(a.remaining<0?'#a36543':'#58763b');$('budget-caption').textContent=a.remaining>=0?`${money(a.remaining)} left before unpriced items`:`${money(-a.remaining)} over budget before unpriced items`;$('unknown-count').textContent=a.unknown.length?`${a.unknown.length} selected ${a.unknown.length===1?'item still needs':'items still need'} a quote. This total is incomplete.`:'All selected part lines have a price. Allow for the extras below.';}
 function renderSheet(){const a=accounting(build);$('budget').value=build.budget;$('labor').value=build.labor;$('paint-allowance').value=build.paintAllowance;$('notes').value=build.notes;renderTotals();const target=$('selected-parts');target.replaceChildren();if(!a.lines.length)target.append(el('p','empty-plan','The build sheet is empty. Inspect an assembly or choose a part below.'));for(const p of a.lines){const row=el('div','selected-row'),heading=el('div','selected-row-heading'),remove=button('×',()=>{build=togglePart(build,p.id);persist();renderRoofControls();renderInspector();renderSheet();renderCatalog();customizer.renderWheels();customizer.renderLift();customizer.renderAccessories();renderer.setBuild(build);},'remove-part');remove.setAttribute('aria-label',`Remove ${p.name}`);heading.append(el('strong','',p.name),remove);row.append(heading,el('span','line-price',p.amount===null?'QUOTE NEEDED':money(p.amount)+(p.manual?' · your quote':' · catalog snapshot')),external(p.seller+' ↗',p.url));const label=el('label','quote-entry','Your complete line / set quote (USD)'),input=el('input');input.type='number';input.min='0';input.max='1000000';input.step='.01';input.placeholder=p.amount===null?'Enter full quote':'Optional full-line override';input.value=Object.hasOwn(build.quotes,p.id)?build.quotes[p.id]:'';input.setAttribute('aria-label',`Complete line or set quote for ${p.name} in USD`);input.addEventListener('input',()=>{if(input.value==='')delete build.quotes[p.id];else if(input.validity.valid)build.quotes[p.id]=Number(input.value);else return;build=sanitizeBuild(build);persist();renderTotals();const line=accounting(build).lines.find(x=>x.id===p.id);row.querySelector('.line-price').textContent=line.amount===null?'QUOTE NEEDED':money(line.amount)+(line.manual?' · your quote':' · catalog snapshot');});label.append(input);row.append(label);target.append(row);}}
-function renderSaved(){const target=$('saved-builds');target.replaceChildren();$('saved-count').textContent=`${saved.length} / 4 BUILD SLOTS`;$('saved-empty').hidden=saved.length>0;saved.forEach((b,index)=>{const v=VEHICLES[b.vehicle],a=accounting(b),paint=paintChoice(b.paint),finish=FINISHES.find(p=>p.id===b.finish),card=el('article','saved-card'),art=el('div','saved-paint');art.style.setProperty('--swatch',paint.hex);art.style.setProperty('--wheel',finish.hex);card.append(art,el('h3','',`${v.year} ${v.short}`),el('p','',`${paint.name} / ${finish.name}\n${a.lines.length} part lines`),el('strong','',money(a.total)),el('p','',a.unknown.length?`Known amount · ${a.unknown.length} unpriced`:'Known amount · extras may remain'));const actions=el('div','saved-actions');actions.append(button('Load build',()=>{byVehicle[build.vehicle]=build;build=sanitizeBuild(b);category='all';search='';$('search').value='';persist();render();$('workbench').scrollIntoView({behavior:'smooth'});status('Saved build loaded.');}),button('Remove',()=>{saved.splice(index,1);persist();renderSaved();}));card.append(actions);target.append(card);});}
+function renderSaved(){const target=$('saved-builds');target.replaceChildren();$('saved-count').textContent=`${saved.length} / 4 BUILD SLOTS`;$('saved-empty').hidden=saved.length>0;saved.forEach((b,index)=>{const v=VEHICLES[b.vehicle],a=accounting(b),paint=paintChoice(b.paint),finish=FINISHES.find(p=>p.id===b.finish),card=el('article','saved-card'),art=el('div','saved-paint');art.style.setProperty('--swatch',paint.hex);art.style.setProperty('--wheel',finish.hex);card.append(art,el('h3','',`${v.year} ${v.short}`),el('p','',`${paint.name} / ${finish.name}\n${a.lines.length} part lines`),el('strong','',money(a.total)),el('p','',a.unknown.length?`Known amount · ${a.unknown.length} unpriced`:'Known amount · extras may remain'));const actions=el('div','saved-actions');actions.append(button('Load build',()=>whenLoaded(b.vehicle,()=>{byVehicle[build.vehicle]=build;build=sanitizeBuild(b);category='all';search='';$('search').value='';persist();render();$('workbench').scrollIntoView({behavior:'smooth'});status('Saved build loaded.');})),button('Remove',()=>{saved.splice(index,1);persist();renderSaved();}));card.append(actions);target.append(card);});}
 function alignInspection(){
   if(innerWidth>850)return;
   const view=$('vehicle-canvas').getBoundingClientRect();
@@ -741,7 +761,7 @@ function render(){
 function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 for(const [id,key]of [['budget','budget'],['labor','labor'],['paint-allowance','paintAllowance']]){const field=$(id);field.addEventListener('input',()=>{const value=Number(field.value);if(!Number.isFinite(value)||value<0||value>1000000)return;build=sanitizeBuild({...build,[key]:value});persist();renderTotals();});field.addEventListener('change',()=>{build=sanitizeBuild({...build,[key]:Number(field.value)});field.value=build[key];persist();renderTotals();});}$('notes').addEventListener('input',()=>{build.notes=$('notes').value.slice(0,3000);persist();});$('search').addEventListener('input',()=>{search=$('search').value;renderCatalog();});
 for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{const focused=currentAssembly();renderer.setView(b.dataset.view,focused?.viewAngle?focused:inspection.detailView);updatePositionControls();document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});for(const [id,key]of [['spin','spin'],['blueprint','blueprint'],['lights','lights']])$(id).addEventListener('click',()=>{renderer[key]=!renderer[key];$(id).setAttribute('aria-pressed',String(renderer[key]));renderer.draw();});
-$('reset').addEventListener('click',()=>{build=sanitizeBuild(defaultForVehicle(build.vehicle));persist();render();status('Workbench reset. Saved builds are still in your garage.');});$('save-build').addEventListener('click',()=>{if(saved.length>=4){status('All four slots are occupied. Remove one saved build before saving another.');return;}saved.push(sanitizeBuild(build));persist();renderSaved();status('Build saved to your garage.');});$('export-list').addEventListener('click',()=>{download(`${build.vehicle}-shopping-list.txt`,exportText(build),'text/plain');status('Shopping list downloaded with supplier links.');});$('export-build').addEventListener('click',()=>{download(`${build.vehicle}-garage-build.json`,JSON.stringify(build,null,2),'application/json');status('Build JSON downloaded.');});$('import-build').addEventListener('click',()=>$('import-file').click());$('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Choose a build file smaller than 100 KB.');const next=importBuild(await file.text());byVehicle[build.vehicle]=build;build=next;category='all';search='';$('search').value='';persist();render();status('Build imported. Only recognized parts for this vehicle were kept.');}catch(error){status(error instanceof SyntaxError?'That file is not valid JSON. Your build was kept.':error.message);}e.target.value='';});$('save-image').addEventListener('click',()=>{const a=document.createElement('a');a.href=renderer.snapshot();a.download=`${build.vehicle}-concept.png`;document.body.append(a);a.click();a.remove();status('Concept image downloaded.');});
+$('reset').addEventListener('click',()=>{build=sanitizeBuild(defaultForVehicle(build.vehicle));persist();render();status('Workbench reset. Saved builds are still in your garage.');});$('save-build').addEventListener('click',()=>{if(saved.length>=4){status('All four slots are occupied. Remove one saved build before saving another.');return;}saved.push(sanitizeBuild(build));persist();renderSaved();status('Build saved to your garage.');});$('export-list').addEventListener('click',()=>{download(`${build.vehicle}-shopping-list.txt`,exportText(build),'text/plain');status('Shopping list downloaded with supplier links.');});$('export-build').addEventListener('click',()=>{download(`${build.vehicle}-garage-build.json`,JSON.stringify(build,null,2),'application/json');status('Build JSON downloaded.');});$('import-build').addEventListener('click',()=>$('import-file').click());$('import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Choose a build file smaller than 100 KB.');const next=importBuild(await file.text());whenLoaded(next.vehicle,()=>{byVehicle[build.vehicle]=build;build=next;category='all';search='';$('search').value='';persist();render();status('Build imported. Only recognized parts for this vehicle were kept.');});}catch(error){status(error instanceof SyntaxError?'That file is not valid JSON. Your build was kept.':error.message);}e.target.value='';});$('save-image').addEventListener('click',()=>{const a=document.createElement('a');a.href=renderer.snapshot();a.download=`${build.vehicle}-concept.png`;document.body.append(a);a.click();a.remove();status('Concept image downloaded.');});
 render();
 const linkedAssembly=getAssembly(build.vehicle,initialRoute.get('assembly'),build.parts);
 if(linkedVehicle===build.vehicle){
@@ -767,6 +787,11 @@ if(['systems','references'].includes(initialRoute.get('tool')))workbenchTools.sh
 
 // The vehicle picker changes height when the catalog loads. Resolve incoming workbench links after that layout.
 if(location.hash==='#workbench')requestAnimationFrame(()=>$('workbench').scrollIntoView({block:'start',behavior:'instant'}));
+
+// The first vehicle has drawn (render() above). The rest of the fleet now loads in the background,
+// a family at a time when the page is idle and visible (vehicle-loader.js), so a later choice opens
+// at once. Skipped when the connection asks to save data or is 2G.
+if(!navigator.connection?.saveData&&!/(^|-)2g$/.test(navigator.connection?.effectiveType||''))warmVehicles().catch(()=>{});
 
 const openFactoryElevations=enableFactoryElevations(()=>build.vehicle);
 if(initialRoute.get('drawing')==='dimensions')openFactoryElevations();

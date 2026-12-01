@@ -1,13 +1,13 @@
-import {drawPorscheCompartmentLid} from './porsche-cabin.js';
+import {drawPorscheCompartmentLid$porsche_cabin as drawPorscheCompartmentLid} from './vehicle-stubs.js';
 import {paintChoice} from './paint-colors.js';
-import {m54InstalledPoint} from './bmw-m54-installation.js';
-import {drawM54FuelRail,drawM54Injectors,m54RailInlet} from './bmw-m54-fuel-rail.js';
-import {e46RotorSite,drawE46Rotor,drawE46Caliper,drawE46ParkingShoes} from './e46-running-gear.js';
+import {m54InstalledPoint$bmw_m54_installation as m54InstalledPoint} from './vehicle-stubs.js';
+import {drawM54FuelRail$bmw_m54_fuel_rail as drawM54FuelRail,drawM54Injectors$bmw_m54_fuel_rail as drawM54Injectors,m54RailInlet$bmw_m54_fuel_rail as m54RailInlet} from './vehicle-stubs.js';
+import {e46RotorSite$e46_running_gear as e46RotorSite,drawE46Rotor$e46_running_gear as drawE46Rotor,drawE46Caliper$e46_running_gear as drawE46Caliper,drawE46ParkingShoes$e46_running_gear as drawE46ParkingShoes} from './vehicle-stubs.js';
 import {roadSystems} from './road-service-data.js';
 import {path,box,plus,wheelSites,disc,caliper,drum,tankBody,sender,electricMachine,battery,roofGlass,topBows,topFabric,backlight,metal,alloy,iron,rubber,copper,fuelGold} from './road-service-geometry.js';
 import {cyl,sleeve,turn} from './mechanism-shapes.js';
 import {getServiceStudy} from './road-service-studies.js';
-import {refineBmwFuelParts,drawBmwFuseCarrier} from './bmw-fuel-system.js';
+import {refineBmwFuelParts$bmw_fuel_system as refineBmwFuelParts,drawBmwFuseCarrier$bmw_fuel_system as drawBmwFuseCarrier} from './vehicle-stubs.js';
 import {baseVehicle} from './vehicle-variants.js';
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 function component(id,name,description,offset,draw){return {id,name,description,offset,draw};}

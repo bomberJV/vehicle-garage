@@ -1,10 +1,10 @@
-import {slReferences} from './sl550-sources.js';
+import {slReferences$sl550_sources as slReferences} from './vehicle-stubs.js';
 import {addedServiceGroups} from './vehicle-service.js';
 import {bodyDrawing,coupeFiling,e90Specs} from './factory-dimensions.js';
-import {e90Sources} from './e90-xdrive.js';
-import {g500AxleSources} from './g500-underbody.js';
-import {e46Sources} from './e46-running-gear.js';
-import {bmwServicePlacementSources} from './bmw-fuel-system.js';
+import {e90Sources$e90_xdrive as e90Sources} from './vehicle-stubs.js';
+import {g500AxleSources$g500_underbody as g500AxleSources} from './vehicle-stubs.js';
+import {e46Sources$e46_running_gear as e46Sources} from './vehicle-stubs.js';
+import {bmwServicePlacementSources$bmw_fuel_system as bmwServicePlacementSources} from './vehicle-stubs.js';
 import {getDrawingCheck} from './vehicle-drawing-checks.js';
 // Each entry names the kind of evidence and the particular feature it can establish.
 // A catalog drawing establishes part relationships; its perspective is not a dimensional survey.
@@ -19,8 +19,11 @@ const model = (label, url, scope) => ref('3D reference', label, url, scope);
 
 const commonWaterjet = drawing('Kongsberg · KaMeWa S-4 waterjet arrangement', 'https://www.kongsberg.com/contentassets/a00862ffce414231881defb553ee4b56/04.waterjet-2p-31.08.20.pdf#page=2', 'Related component design. The side and end elevations on page 2 show a steering jet at the transom and the intake duct extending forward. The detail view follows this orientation. This later series supplies a geometric comparison only; the exact jet fitted to this yacht has not been established.');
 
+// The G500, BMW and SL lists cite sources kept in their own modules, which load with those vehicles,
+// so each of those lists is made the first time it is asked for.
+const listed={},once=(id,make)=>listed[id]??=make();
 const references = {
-  g500: [
+  get g500(){return once('g500',()=>[
     drawing('Mercedes-Benz USA · G-Class electrical training','https://www.fourbyfourclub.com/Manuals/W463249Electrical.pdf#page=17','The early W463 diagrams identify the cabin and drivetrain network members and their connector groups.'),
     photo('Mercedes-Benz USA · control module locations','https://www.fourbyfourclub.com/Manuals/W463249ComponentLocation.pdf','The photographs place modules in the footwells, doors and console. They establish which compartment each unit occupies.'),
     drawing('Mercedes-Benz · M113.962 exhaust layout','https://charm.li/Mercedes%20Benz/2002/G%20500%20%28463.249%29%20V8-5.0L%20%28113.962%29/Repair%20and%20Diagnosis/Engine%2C%20Cooling%20and%20Exhaust/Exhaust%20System/Description%20and%20Operation/','Workshop drawing GF49.00-P-2000GB covers this engine and chassis. Follow the two banks to the transverse muffler and left-side outlet.'),
@@ -47,7 +50,7 @@ const references = {
     parts('Mercedes-Benz Classic USA · rear axle differential', 'https://classicparts.mbusa.com/v-2002-mercedes-benz-g500--base--5-0l-v8-gas/universals-and-rear-axle--differential', 'The 2002 G500 rear-axle plate identifies the rear differential components independently of the front axle.'),
     drawing('Mercedes-Benz · differential lock actuation', 'https://mbmanuals.com/pdf/mb463g500-differential-locks.pdf#page=17', 'Pages 16–18 cover the axle lock. Pages 20–22 show how the center lock shifts inside the transfer case.'),
     parts('Mercedes-Benz USA · rear and side lighting', 'https://mbparts.mbusa.com/v-2002-mercedes-benz-g500--base--5-0l-v8-gas/electr-system--rear-side-lighting', 'The 2002 catalog identifies the side-marker lamp separately from the rear lamp assembly.')
-  ],
+  ]);},
   f350: [
     specs('Ford · 1993 commercial pickups and chassis', 'https://xr793.com/wp-content/uploads/2022/11/1993-Ford-Commercial-Trucks-Pickups-Chassis.pdf', 'Ford’s pickup dimensions table gives the regular cab a 133-inch wheelbase, 213.3-inch overall length and eight-foot box.'),
     specs('Diesel Hub · Sterling 10.25 applications', 'https://dieselhub.com/maintenance/sterling-axle-fluid.html', 'Cited in the configuration decision for the Sterling 10.25 under single-rear-wheel F-350s and the stronger pinion introduced in 1993. Housing and hub shapes in the model are estimated.')
@@ -62,15 +65,15 @@ const references = {
     parts('Honda · 2026 HR-V LX AWD front door panels', 'https://www.hondapartsnow.com/parts-list/2026-honda-hr_v--5_door_lx_awd-cvt/body_air_conditioning/front_door_panels.html', 'US 2026 LX AWD catalog plate for the bare front door, hinges and check. The panel part numbers match the EX-L body.'),
     parts('Honda · 2026 HR-V LX AWD parts categories', 'https://www.hondapartsnow.com/2026-honda-hr_v--5_door_lx_awd-cvt-parts.html', 'The LX AWD catalog lists a roof lining but no roof slide components, and includes the propeller shaft and rear differential.')
   ],
-  bmw328xi: [
+  get bmw328xi(){return once('bmw328xi',()=>[
     specs('Edmunds · 2008 328xi sedan specifications',e90Specs,'Length, width, height, wheelbase, both tracks and the 16 × 7 in wheels with 205/55R16 tires for the US 328xi sedan.'),
     photo('NHTSA · 2006 US 325i sedan, front three-quarter','https://commons.wikimedia.org/wiki/File:2006_BMW_325i_--_NHTSA.jpg','The pre-facelift US sedan body, headlamps, kidneys, front bumper and wheels; the 328xi shares this body and its lamps.'),
     photo('NHTSA · 2006 US 325i sedan, rear three-quarter','https://commons.wikimedia.org/wiki/File:2006_BMW_325i_--_NHTSA_02.jpg','The two-piece tail lamps, lid, plate recess and rear bumper of the pre-facelift US sedan.'),
     drawing('BMW · N52 engine, ST501 technical training','https://archive.org/download/BMWTechnicalTrainingDocuments/ST501%20New%20Engine%20Technology%20%28Archive%201%29/04_N52%20Engine.pdf','Magnesium-aluminium crankcase, Valvetronic, double VANOS and the electric coolant pump of the N52.'),
     drawing(e90Sources.xdrive.label,e90Sources.xdrive.url,'How the ATC 300 transfer case clamps its multi-plate clutch and drives the front axle through gears.'),
     parts(e90Sources.brakes.label,e90Sources.brakes.url,'The ventilated discs listed for the 2008 328xi sedan.'),
-  ],
-  bmw325ci: [
+  ]);},
+  get bmw325ci(){return once('bmw325ci',()=>[
     specs('BMW of North America · model 0334 filing',coupeFiling,'The 2003 filing lists the 325Ci separately from the SULEV and 330Ci. Row 0334 gives the front track as 57.5 inches.'),
     parts('BMW · Style 43 alloy wheel','https://www.bmwpartsdeal.com/parts-list/2003-bmw-325ci-coupe_m54_engine_e46/wheels/bmw_light_alloy_wheel_star_spokes.html','Plate 36_0342 identifies the five-spoke cast wheel. Inspect its 16-inch rim and five mounting holes.'),
     drawing('BMW · M54 resonance intake','https://bmwtuning.co/wp-content/uploads/2023/08/BMW-M54-Training-Doc.pdf#page=42','BMW technical training ST036, pages 41–43. The sectional drawings show how the DISA flap changes the connection between the intake passages.'),
@@ -80,8 +83,8 @@ const references = {
     parts('BMW · propeller shaft and center bearing',e46Sources.propshaft.url,'The two shaft sections meet at a splined connection. A rubber-mounted bearing carries the shaft in the tunnel.'),
     parts('BMW · saddle tank and delivery units',bmwServicePlacementSources.pump.url,'Under the rear seat, the right tank lobe houses the electric pump. A suction jet transfers fuel across the tunnel.'),
     parts('BMW · E46 coupé window mechanism', 'https://www.bmwpartsdeal.com/parts-list/2003-bmw-325ci-coupe_m54_engine_e46/vehicle_trim/door_window_lifting_mechanism.html', 'Select diagram 1 for the front regulator of the 2003 M54 325Ci coupé. Diagram 2 covers the rear opening window.')
-  ],
-  sl550:slReferences,
+  ]);},
+  get sl550(){return slReferences;},
   porsche993cab: [
     drawing('Porsche Classic · 993 Cabriolet outline','https://files.porsche.com/f/332100/e5c1d1c36c/rescue-data-sheets-classic.pdf#page=32','The side and plan outlines locate the fixed windshield and its A-pillars relative to the axles. The sheet includes roof-down photographs.'),
     parts('Porsche Cars North America · Cup Design ’93','https://members.rennlist.com/geolab/summer%20tire4440_1997_64047.pdf#page=5','The wheel illustration and table identify the 16-inch front and rear castings. Page 3 pairs the tires with each wheel width and offset.'),

@@ -1,7 +1,7 @@
 // Geometry is traced schematically from the front elevation in the linked
 // wheel plate or product photograph. Coordinates are in metres.
 import {tint} from './road-primitives.js';
-import {alloy993} from './porsche993-alloy.js';
+import {alloy993$porsche993_alloy as alloy993} from './vehicle-stubs.js';
 const TAU=Math.PI*2;
 const rings={
   edition507:[[.23,0,.087,-.007],[.49,.16,.065,.004],[.71,.19,.049,.015],[.94,.23,.038,.022]],

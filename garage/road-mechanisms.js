@@ -1,19 +1,19 @@
-import {drawG500InputShaft,drawG500Gearbox,g500InputShaftStudy,g500AxleShaftStudy,shaftRefs} from './g500-propeller-shafts.js';
+import {drawG500InputShaft$g500_propeller_shafts as drawG500InputShaft,drawG500Gearbox$g500_propeller_shafts as drawG500Gearbox,g500InputShaftStudy$g500_propeller_shafts as g500InputShaftStudy,g500AxleShaftStudy$g500_propeller_shafts as g500AxleShaftStudy,shaftRefs$g500_propeller_shafts as shaftRefs} from './vehicle-stubs.js';
 import {boxerFrame,flangeX} from './porsche-boxer-layout.js';
 import {TAU,steel,metal,dark,gold,cyl,sleeve,turn,gear,bead,part,study,x,y,z,origin} from './mechanism-shapes.js';
 import {vehicleServiceDetail} from './vehicle-service.js';
-import {e46Drivetrain,getE46RunningDetail} from './e46-running-gear.js';
-import {e90Drivetrain,e90Sources} from './e90-xdrive.js';
-import {getG500SuspensionDetail} from './g500-underbody.js';
-import {getG500DiffDetail,getG500Differentials,drawG500RearShafts} from './g500-differentials.js';
-import {isFleetPlug} from './fleet-ignition.js';
+import {e46Drivetrain$e46_running_gear as e46Drivetrain,getE46RunningDetail$e46_running_gear as getE46RunningDetail} from './vehicle-stubs.js';
+import {e90Drivetrain$e90_xdrive as e90Drivetrain,e90Sources$e90_xdrive as e90Sources} from './vehicle-stubs.js';
+import {getG500SuspensionDetail$g500_underbody as getG500SuspensionDetail} from './vehicle-stubs.js';
+import {getG500DiffDetail$g500_differentials as getG500DiffDetail,getG500Differentials$g500_differentials as getG500Differentials,drawG500RearShafts$g500_differentials as drawG500RearShafts} from './vehicle-stubs.js';
+import {isFleetPlug$fleet_ignition as isFleetPlug} from './vehicle-stubs.js';
 import {spark,electrode} from './mechanism-plug.js';
 import {cvt,pushbelt} from './mechanism-cvt.js';
 import {planetary} from './mechanism-planetary.js';
 import {diff,transaxleDiff} from './mechanism-differential.js';
 import {manual,clutch,cvJoint,multiClutch,finalChain} from './mechanism-shaft.js';
-import {hrvAwdRows,getHrvAwdDetail} from './hrv-awd.js';
-import {drawE4OD,drawE4ODConverter,drawF350Propshaft,drawSterlingCarrier,drawSterlingHousing,drawSterlingShafts,drawFullFloatingHubs} from './f350-powertrain.js';
+import {hrvAwdRows$hrv_awd as hrvAwdRows,getHrvAwdDetail$hrv_awd as getHrvAwdDetail} from './vehicle-stubs.js';
+import {drawE4OD$f350_powertrain as drawE4OD,drawE4ODConverter$f350_powertrain as drawE4ODConverter,drawF350Propshaft$f350_powertrain as drawF350Propshaft,drawSterlingCarrier$f350_powertrain as drawSterlingCarrier,drawSterlingHousing$f350_powertrain as drawSterlingHousing,drawSterlingShafts$f350_powertrain as drawSterlingShafts,drawFullFloatingHubs$f350_powertrain as drawFullFloatingHubs} from './vehicle-stubs.js';
 import {baseVehicle,withVariants} from './vehicle-variants.js';
 import {C63_AXLES,C63_WHEELBASE,C63_WHEEL_DIMENSIONS} from './c63-wheel-specs.js';
 
@@ -88,7 +88,9 @@ function hrvShafts(r){
  cyl(r,c,y,-.255,.72,.025,metal,15);
  for(const [s,p] of [[-1,.62],[1,.62],[1,.17]]){const ring=[];for(let i=0;i<4;i++){const d=p+i*.016;ring.push([s*d,.045+i*.003],[s*(d+.008),.052+i*.003]);}turn(r,c,y,ring,dark,{n:14});}
 }
-const g500FrontProp=g500AxleShaftStudy(true),g500RearProp=g500AxleShaftStudy(false);
+// The G500 shaft studies are made when first asked for: the G500's modules load with it.
+let g500Props;
+const g500Prop=front=>(g500Props??=[g500AxleShaftStudy(true),g500AxleShaftStudy(false)])[front?0:1];
 const layouts={
  g500:{wheelbase:2.85,box:'Five-speed automatic',desc:'The longitudinal five-speed drives a separate two-speed VG150E. A center differential feeds both solid axles in normal driving. Selecting low range and locking the center differential operate separate mechanisms.'},
  // The C63's final drive and half-shafts sit on the rear hub axis: tyre radius above the 0.04 m ground plane.
@@ -197,9 +199,15 @@ function motorcycle(){
 }
 const fleetSpark={...spark,description:spark.description+' The enlarged section uses a representative single-strap electrode. The fitted plug’s tip and seat depend on its part number.'};
 const launchClutch={...multiClutch,id:'launch-clutch',name:'Wet start-up clutch',source:references.c63,description:'The C63 uses an oil-cooled clutch stack for launch. This representative section shows how alternating plates couple the basket to the hub. The plate count is illustrative.'};
-const map=Object.fromEntries(Object.keys(layouts).map(id=>[id,id==='bmws1000rr'?motorcycle():id==='f350'?truck():id.startsWith('porsche')?carrera(id):sedan(id)]));
-export function getRoadDrivetrain(id){return id==='bmw325ci'?e46Drivetrain:id==='bmw328xi'?e90Drivetrain:Object.hasOwn(map,id)?map[id]:null;}
-const xdriveClutch={...multiClutch,id:'e90-transfer-clutch',name:'xDrive transfer-case clutch',source:e90Sources.xdrive,description:'In the ATC 300, a servo motor and control cam clamp a pack of alternating plates. Open, the clutch leaves all drive at the rear axle; as it closes, more torque reaches the gears to the front output. This representative section shows the plate pack, not the case’s exact plate count.'};
+// Each drivetrain is built the first time it is asked for, once its vehicle's modules have loaded.
+const map=new Map();
+function drivetrain(id){
+ if(!map.has(id))map.set(id,id==='bmws1000rr'?motorcycle():id==='f350'?truck():id.startsWith('porsche')?carrera(id):sedan(id));
+ return map.get(id);
+}
+export function getRoadDrivetrain(id){return id==='bmw325ci'?e46Drivetrain:id==='bmw328xi'?e90Drivetrain:Object.hasOwn(layouts,id)?drivetrain(id):null;}
+let xdrive;
+const xdriveClutch=()=>xdrive??={...multiClutch,id:'e90-transfer-clutch',name:'xDrive transfer-case clutch',source:e90Sources.xdrive,description:'In the ATC 300, a servo motor and control cam clamp a pack of alternating plates. Open, the clutch leaves all drive at the rear axle; as it closes, more torque reaches the gears to the front output. This representative section shows the plate pack, not the case’s exact plate count.'};
 export function drawRoadDrivetrain(r,id,{skipGearbox=false,installedG500=false}={}){
  for(const p of getRoadDrivetrain(id)?.parts||[]){
   if(skipGearbox&&p.id==='drivetrain.gearbox')continue;
@@ -214,7 +222,7 @@ export function getRoadDetail(vehicleId,partId){
  if(vehicleId==='bmw325ci'){const study=getE46RunningDetail(partId);if(study)return study;}
  if(vehicleId==='bmw328xi'){
    if(['powertrain.transmission','drivetrain.gearbox'].includes(partId))return manual;
-   if(partId==='drivetrain.transfer')return xdriveClutch;
+   if(partId==='drivetrain.transfer')return xdriveClutch();
    if(partId==='drivetrain.front-halfshafts')return axleStudy;
  }
  if(vehicleId==='g500'){
@@ -224,8 +232,8 @@ export function getRoadDetail(vehicleId,partId){
    const differential=getG500DiffDetail(vehicleId,partId);
    if(differential)return differential;
    if(partId==='drivetrain.input-shaft')return g500InputShaftStudy;
-   if(['differentials.front-shaft','drivetrain.front-shaft'].includes(partId))return g500FrontProp;
-   if(['differentials.rear-shaft','drivetrain.propshaft'].includes(partId))return g500RearProp;
+   if(['differentials.front-shaft','drivetrain.front-shaft'].includes(partId))return g500Prop(true);
+   if(['differentials.rear-shaft','drivetrain.propshaft'].includes(partId))return g500Prop(false);
  }
  if(isFleetPlug(vehicleId,partId))return fleetSpark;
  if(partId==='powertrain.spark-plugs')return spark;

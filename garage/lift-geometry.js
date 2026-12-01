@@ -1,6 +1,6 @@
-import {transferOutputX,axleInputX} from './g500-propeller-shafts.js';
-import {g500HalfWheelbase} from './g500-underbody.js';
-import {chassisLiftWeight} from './g500-chassis-hardware.js';
+import {transferOutputX$g500_propeller_shafts as transferOutputX,axleInputX$g500_propeller_shafts as axleInputX} from './vehicle-stubs.js';
+import {g500HalfWheelbase$g500_underbody as g500HalfWheelbase} from './vehicle-stubs.js';
+import {chassisLiftWeight$g500_chassis_hardware as chassisLiftWeight} from './vehicle-stubs.js';
 import {liftChoice,normalizedLift,liftOptions} from './lift-options.js';
 
 const clamp=n=>Math.max(0,Math.min(1,n));

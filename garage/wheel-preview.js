@@ -1,9 +1,9 @@
-import {style43Face} from './e46-wheels.js';
+import {style43Face$e46_wheels as style43Face} from './vehicle-stubs.js';
 // Front elevations use the same wheel-center generators as the installed parts.
 import {GarageRenderer} from './render.js';
 import {utilityWheelSpokes} from './exterior-utility.js';
 import {roadWheelSpokes} from './exterior-alloys.js';
-import {alloy992,alloy993,alloy996} from './porsche-wheels.js';
+import {alloy992$porsche_wheels as alloy992,alloy993$porsche_wheels as alloy993,alloy996$porsche_wheels as alloy996} from './vehicle-stubs.js';
 import {drawAlternativeAlloy,drawApex6} from './wheel-faces.js';
 import {wheel} from './road-primitives.js';
 import {wheelDesign} from './wheel-designs.js';

@@ -1,8 +1,8 @@
-import {g500WindowStudy} from './g500-window-lifter.js';
+import {g500WindowStudy$g500_window_lifter as g500WindowStudy} from './vehicle-stubs.js';
 import {doorProfile,references} from './door-profiles.js';
 import {doorSection,trimStudy,carpetStudy} from './door-section.js';
 import {hingeStudy,latchStudy,regulatorStudy} from './door-hardware.js';
-import {g500BonnetStudy} from './g500-bonnet.js';
+import {g500BonnetStudy$g500_bonnet as g500BonnetStudy} from './vehicle-stubs.js';
 import {cargoSection} from './door-closures.js';
 
 const doors={

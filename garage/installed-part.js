@@ -1,4 +1,4 @@
-import {installedAlias} from './e46-additions.js';
+import {installedAlias$e46_additions as installedAlias} from './vehicle-stubs.js';
 // Several inspector entries describe one piece of hardware. In the assembled
 // truck its mesh belongs to one system, so it casts one shadow and has one hit target.
 const g500={

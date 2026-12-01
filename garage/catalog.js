@@ -4,7 +4,8 @@ import {E90_WHEEL_DIMENSIONS,E90_SPEC_SOURCE} from './e90-wheel-specs.js';
 import {C63_WHEEL_DIMENSIONS} from './c63-wheel-specs.js';
 import {G500_WHEEL_DIMENSIONS,G500_WHEEL_MANUAL} from './g500-wheel-specs.js';
 import {ACCESSORY_PARTS,G500_RACK,FORD_BED} from './accessory-catalog.js';
-import {FLEET} from './fleet.js';
+import {exhibitParts} from './fleet.js';
+import {FLEET_INDEX} from './fleet-index.js';
 export const CHECKED = '2026-11-13';
 export const VEHICLES = {
   g500: {name:'Mercedes-Benz G500',year:2002,short:'G500',body:'suv',detail:'W463 · 5.0L V8 · four-wheel drive',note:'US-spec G500 starting point. Confirm the VIN and existing equipment with the supplier.',tire:'265/60R18',length:4.715,width:1.864,height:1.977,...G500_WHEEL_DIMENSIONS,source:G500_WHEEL_MANUAL,photoReference:{"label": "2002 G500 exterior photos", "url": "https://www.edmunds.com/mercedes-benz/g-class/2002/pictures/exterior/"},presets:['Keep it original','Weekend escape','Clean slate']},
@@ -15,8 +16,9 @@ export const VEHICLES = {
   bmw325ci: {"name": "BMW 325Ci", "year": 2003, "short": "325Ci · E46", "body": "coupe", "detail": "E46 pre-facelift coupe · M54B25 2.5L inline-six · rear-wheel drive", "note": "U.S. model year 2003, before the coupe facelift. This study shows the M54 engine. Some U.S. cars used the M56 SULEV engine. Check the emissions label or VIN when ordering parts.", "tire": "205/55 R16 91H M+S on the standard Style 43 wheel", "length": 4.488, "width": 1.757, "height": 1.369, ...E46_WHEEL_DIMENSIONS, "source": coupeFiling, "photoReference": {"label": "2003 325Ci coupe photo gallery", "url": "https://bringatrailer.com/listing/2003-bmw-325ci-coupe-4/"}, "presets": ["Service first", "Wheels & upkeep", "Start empty"]},
   bmw328xi: {"name": "BMW 328xi", "year": 2008, "short": "328xi · E90", "body": "sedan", "detail": "E90 pre-facelift sedan · N52B30 3.0L inline-six · xDrive all-wheel drive", "note": "U.S. model year 2008, the last year before the sedan facelift and before BMW renamed it 328i xDrive. Check the VIN and the door placard when ordering parts; Sport Package cars have 17-inch wheels.", "tire": "205/55R16 on the standard 16 × 7 wheel", "length": 4.526, "width": 1.817, "height": 1.421, ...E90_WHEEL_DIMENSIONS, "source": E90_SPEC_SOURCE, "photoReference": {"label": "2008 US 328xi sedan (E90) photographs, Cars & Bids auction archived by Hypercars", "url": "https://hypercars.io/listing/1888229"}, "presets": ["Service first", "Wheels & upkeep", "Start empty"]}
 };
-for (const exhibit of Object.values(FLEET)) {
-  VEHICLES[exhibit.id] = {
+// Exhibits are listed from the fleet index, so they are here before their geometry loads.
+for (const [id, exhibit] of Object.entries(FLEET_INDEX)) {
+  VEHICLES[id] = {
     name: exhibit.name, year: exhibit.year, short: exhibit.short, body: exhibit.type,
     detail: exhibit.detail, source: exhibit.source.url, photoReference: exhibit.photoReference, presets:[], length:exhibit.length||5,
   };
@@ -55,10 +57,10 @@ export const PARTS=[
  {id:'wax',vehicles:['g500','c63','f350','hrv','hrvlx','bmw325ci','bmw328xi','porsche996cab','sl550'],category:'care',name:'Griot’s Ceramic 3-in-1 Wax',sku:'10978 · 22 oz',price:21.99,quantity:1,unit:'bottle',seller:'Griot’s Garage',url:'https://www.griotsgarage.com/ceramic-3-in-1-wax/?sku=10978',type:'product',fit:'Follow surface and application instructions. This is paint protection, not rust repair or a color-changing coating.',description:'Price is for the 22-ounce bottle.',visual:null}
 ];
 
-for (const exhibit of Object.values(FLEET)) {
-  for (const [index, listing] of (exhibit.parts || []).entries()) {
+for (const [id, exhibit] of Object.entries(FLEET_INDEX)) {
+  for (const [index, listing] of exhibitParts(id).entries()) {
     PARTS.push({
-      id: exhibit.id + '-catalog-' + index, vehicles: [exhibit.id], category: 'service',
+      id: id + '-catalog-' + index, vehicles: [id], category: 'service',
       type: 'supplier search', sku: exhibit.short, price: null, quantity: 1, unit: 'quote',
       fit: 'Match the model, year and equipment in the supplier catalog before requesting a quote.',
       ...listing,

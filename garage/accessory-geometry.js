@@ -2,8 +2,8 @@ import {drawFieldAccessory} from './field-accessory-geometry.js';
 import {FIELD_ACCESSORIES} from './accessory-catalog.js';
 // Original visualization meshes, in metres. Source drawings and vehicle-specific
 // ordering information are attached to the corresponding accessory catalog rows.
-import {coupeShape,porscheBumperPoint,porscheDeckPoint,porscheSidePoint} from './porsche-coachwork.js';
-import {spoilerPoint} from './porsche-spoilers.js';
+import {coupeShape$porsche_coachwork as coupeShape,porscheBumperPoint$porsche_coachwork as porscheBumperPoint,porscheDeckPoint$porsche_coachwork as porscheDeckPoint,porscheSidePoint$porsche_coachwork as porscheSidePoint} from './vehicle-stubs.js';
+import {spoilerPoint$porsche_spoilers as spoilerPoint} from './vehicle-stubs.js';
 import {drawHrvCrossbars} from './accessory-racks.js';
 import {tint} from './road-primitives.js';
 

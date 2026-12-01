@@ -3,7 +3,7 @@ import {driverControls,fittedWindow,starBadge} from './exterior-trim.js';
    not manufacturer CAD. See utility-exterior-references.md for source limits. */
 const shade=(hex,f)=>'#'+[0,2,4].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(hex.slice(1+i,3+i),16)*f))).toString(16).padStart(2,'0')).join('');
 
-export {buildG500Exterior} from './exterior-g500.js';
+export {buildG500Exterior$exterior_g500 as buildG500Exterior} from './vehicle-stubs.js';
 
 export function buildFordExterior(r,paint,selected=[]){
  const black='#242c30',chrome='#b9c4c7',w=1.0,front=-2.62,rear=2.66,axles=[-1.6891,1.6891];

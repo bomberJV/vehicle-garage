@@ -95,7 +95,7 @@ export class GarageRenderer{
  }
  constructor(canvas,onHotspot){onStudioTheme(()=>this.draw());this.canvas=canvas;this.ctx=canvas.getContext('2d');this.initDepthRenderer();this.onHotspot=onHotspot;this.angle=-.58;this.elevation=.24;this.zoom=1;this.blueprint=false;this.spin=false;this.lights=true;this.hotspots=true;this.dirty=true;this.points=[];this.faces=[];this.build=null;this.last=0;this.drag=null;this.inspection={assembly:null,part:null,expanded:false};this.schematic=true;this.isolate=false;this.currentPart=null;this.resize=new ResizeObserver(()=>this.draw());this.resize.observe(canvas);this.partPositions=new Map();this.mechanismPhase=0;
  this.reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
- this.cacheDraws=true;bindViewerInput(this);requestAnimationFrame(t=>this.frame(t));}
+ this.cacheDraws=true;bindViewerInput(this);this.watchVisibility(canvas);}
  initDepthRenderer(){
  this.surface=document.createElement('canvas');const gl=this.surface.getContext('webgl',{alpha:true,depth:true,antialias:true,premultipliedAlpha:true});this.gl=gl;if(!gl)return;
  const shader=(type,source)=>{const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);return sh;};
@@ -132,13 +132,35 @@ export class GarageRenderer{
    if(this.drawRequest){cancelAnimationFrame(this.drawRequest);this.drawRequest=0;}
    if(stale){this.completedFrame=null;this.draw();}
  }
+ // The frame loop runs only while something moves: Rotate, Play motion, an exploded view's travel,
+ // a part on its way back, the SL roof, or a pan or zoom transition. Setting any of those wakes it
+ // (ANIMATED below); everything else draws on demand (draw, requestDraw). It rests while the canvas
+ // is off screen or the tab is hidden, and picks up where it left off when it is seen again.
+ animating(){
+   return Boolean((this.focusPan||this.mechanismPlaying||this.spin)&&!this.drag||this.slRoofMotion||this.returnMotion||this.motion||this.focusTransition);
+ }
+ wake(){
+   if(this.frameRequest||typeof requestAnimationFrame==='undefined')return;
+   if(this.offscreen||typeof document!=='undefined'&&document.hidden||!this.animating()){this.looping=false;return;}
+   // A loop that rested starts without a time step, so Rotate and Play motion don't jump.
+   if(!this.looping)this.last=null;
+   this.looping=true;
+   this.frameRequest=requestAnimationFrame(t=>{this.frameRequest=0;this.frame(t);});
+ }
+ watchVisibility(canvas){
+   if(typeof IntersectionObserver==='function'){
+     this.visibility=new IntersectionObserver(entries=>{this.offscreen=!entries[entries.length-1].isIntersecting;this.wake();});
+     this.visibility.observe(canvas);
+   }
+   if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>this.wake());
+ }
  frame(t){
-   const dt=Math.max(0,Math.min(60,t-this.last));this.last=t;
+   const dt=this.last==null?0:Math.max(0,Math.min(60,t-this.last));this.last=t;
    let redraw=false;
-   if(!document.hidden){
+   if(!document.hidden&&!this.offscreen){
      if(this.focusPan&&!this.drag){
        if(this.focusPan.image&&t-this.focusPan.start<350){
-         this.paintPan(t);requestAnimationFrame(x=>this.frame(x));return;
+         this.paintPan(t);this.wake();return;
        }
        redraw=true;
      }
@@ -161,8 +183,8 @@ export class GarageRenderer{
      if(this.spin&&!this.drag){this.angle+=dt*.0002;redraw=true;}
    }
    if(redraw){this.draw();refreshPointerHover(this);}
-   else if(this.focusTransition && !document.hidden)this.paintFocusFrame(t);
-   requestAnimationFrame(x=>this.frame(x));
+   else if(this.focusTransition && !document.hidden && !this.offscreen)this.paintFocusFrame(t);
+   this.wake();
  }
  setBuild(b){
    if(this.build?.vehicle==='sl550'&&b.vehicle==='sl550'&&this.build.roofPosition!==b.roofPosition&&!this.reducedMotion?.matches){
@@ -995,6 +1017,14 @@ export class GarageRenderer{
    this.draw();
    return (this.focusTransition?.destination||this.canvas).toDataURL('image/png');
  }
+}
+// Starting any of these motions wakes the frame loop; so does ending a drag, after which Rotate or
+// Play motion carries on.
+const ANIMATED=['spin','mechanismPlaying','motion','returnMotion','slRoofMotion','focusPan','focusTransition','drag'];
+for(const key of ANIMATED){
+  const slot=Symbol(key);
+  Object.defineProperty(GarageRenderer.prototype,key,{configurable:true,enumerable:false,
+    get(){return this[slot];},set(value){this[slot]=value;this.wake();}});
 }
 // 1993 F-350 2WD chassis: frame rails that rise over the Sterling axle, Twin
 // I-Beam front axle, rear leaf springs and the shared shock absorbers.

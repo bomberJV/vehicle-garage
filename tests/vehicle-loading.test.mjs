@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import path from 'node:path';
-import {plan} from '../tools/vehicle-modules.mjs';
+import {plan,FAMILIES} from '../tools/vehicle-modules.mjs';
 import {FLEET_INDEX} from '../garage/fleet-index.js';
 import {VEHICLES} from '../garage/catalog.js';
 import {baseVehicle} from '../garage/vehicle-variants.js';
@@ -48,3 +48,23 @@ for(const id of vehicles){
     assert.deepEqual(JSON.parse(alone.stdout),JSON.parse(fleet.stdout));
   });
 }
+
+test('background loading waits while the tab is hidden, then loads a family per idle moment',async()=>{
+  const script=`
+    let listeners=[],idle=0;
+    globalThis.document={hidden:true,addEventListener:(type,f)=>listeners.push(f),removeEventListener:(type,f)=>{listeners=listeners.filter(x=>x!==f);}};
+    globalThis.requestIdleCallback=f=>{idle++;setTimeout(f,0);};
+    const {warmVehicles,vehicleLoaded}=await import('./garage/vehicle-loader.js');
+    const {VEHICLES}=await import('./garage/catalog.js');
+    const done=warmVehicles();
+    await new Promise(resolve=>setTimeout(resolve,300));
+    const whileHidden={idle,loaded:Object.keys(VEHICLES).filter(vehicleLoaded).length};
+    document.hidden=false;for(const f of [...listeners])f();
+    await done;
+    console.log(JSON.stringify({whileHidden,idle,loaded:Object.keys(VEHICLES).filter(vehicleLoaded).length,total:Object.keys(VEHICLES).length}));`;
+  const {stdout}=await node(['--input-type=module','-e',script]);
+  const result=JSON.parse(stdout);
+  assert.deepEqual(result.whileHidden,{idle:0,loaded:0},'nothing loads while the tab is hidden');
+  assert.equal(result.loaded,result.total,'every vehicle is loaded afterwards');
+  assert.equal(result.idle,Object.keys(FAMILIES).length,'one idle moment for each family');
+});

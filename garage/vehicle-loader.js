@@ -115,11 +115,24 @@ export function loadVehicle(id){return Promise.all(familiesOf(id).map(loadFamily
 export function vehicleLoaded(id){const names=familiesOf(id);return names.length>0&&names.every(name=>loaded.has(name));}
 /** Load every vehicle at once, as the priorities board needs. */
 export function loadAllVehicles(){return Promise.all(Object.keys(families).map(loadFamily)).then(()=>{});}
-/** Load the other vehicles one family at a time, each when the page is idle, so that a vehicle chosen
- *  meanwhile does not queue behind the whole fleet. */
+// The next moment the page is idle and the tab is visible: a hidden tab holds the background loading.
+function idle(){
+ return new Promise(resolve=>{
+  const next=()=>typeof requestIdleCallback==='function'?requestIdleCallback(()=>resolve(),{timeout:4000}):setTimeout(resolve,250);
+  if(typeof document==='undefined'||!document.hidden){next();return;}
+  document.addEventListener('visibilitychange',function shown(){
+   if(document.hidden)return;
+   document.removeEventListener('visibilitychange',shown);next();
+  });
+ });
+}
+/** Load every other vehicle in the background, one family at a time (the modules of one or two
+ *  vehicles; the aircraft, spacecraft, ships and the Porsche/S 1000 RR list share theirs), each when
+ *  the page is idle and visible. A vehicle chosen meanwhile loads at once, beside the current batch. */
 export async function warmVehicles(){
  for(const name of Object.keys(families)){
-  await new Promise(resolve=>typeof requestIdleCallback==='function'?requestIdleCallback(resolve,{timeout:4000}):setTimeout(resolve,200));
+  if(loaded.has(name))continue;
+  await idle();
   await loadFamily(name);
  }
 }

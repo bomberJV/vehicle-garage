@@ -788,12 +788,10 @@ if(['systems','references'].includes(initialRoute.get('tool')))workbenchTools.sh
 // The vehicle picker changes height when the catalog loads. Resolve incoming workbench links after that layout.
 if(location.hash==='#workbench')requestAnimationFrame(()=>$('workbench').scrollIntoView({block:'start',behavior:'instant'}));
 
-// Once this vehicle is showing, the rest of the fleet loads while the page is idle, one family at a
-// time, so the next choice opens at once. Not when the connection asks to save data or is slow.
-if(!navigator.connection?.saveData&&!/(^|-)[23]g$/.test(navigator.connection?.effectiveType||'')){
-  const warm=()=>warmVehicles().catch(()=>{});
-  if(typeof requestIdleCallback==='function')requestIdleCallback(warm,{timeout:5000});else setTimeout(warm,3000);
-}
+// The first vehicle has drawn (render() above). The rest of the fleet now loads in the background,
+// a family at a time when the page is idle and visible (vehicle-loader.js), so a later choice opens
+// at once. Skipped when the connection asks to save data or is 2G.
+if(!navigator.connection?.saveData&&!/(^|-)2g$/.test(navigator.connection?.effectiveType||''))warmVehicles().catch(()=>{});
 
 const openFactoryElevations=enableFactoryElevations(()=>build.vehicle);
 if(initialRoute.get('drawing')==='dimensions')openFactoryElevations();

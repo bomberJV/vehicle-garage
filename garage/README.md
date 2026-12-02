@@ -54,6 +54,32 @@ Narration is off for now (since 2026-11-30). The switch is `ON` in `tools/narrat
 
 With narration on, the speaker beside a passage reads it with Bruno, an American male neural voice. Frequently used labels and introductions play immediately from recordings made with the same voice. A passage without a recording needs the voice engine, a one-time 37 MB download that the page names before it starts and shows as it loads. On a touch screen or a cellular or Save-Data connection the page asks first; without the download, a local US English voice on the device reads the passage. The engine then stays in the browser's cache storage, so later passages and visits generate audio on the device without downloading it again. Click the speaker again to stop. The standalone download includes the voice model, runtime and phonemizer. A browser with WebAssembly and module workers can read new passages offline from a local HTTP server.
 
+## The graphics card
+
+On the site the workbench's depth surface and the factory elevations draw through the shared graphics-card module (`/gpu/card.js`, `studioCard`). It asks the browser for WebGL 2 and for a real card: where WebGL would run in software, the surface is not opened and the processor drawing is used, as it is without WebGL 2, without a 24-bit depth buffer or depth textures, and with the switches below. Standing alone (this repository without the site's module) the garage keeps its own WebGL 1 context.
+
+| Address | Effect |
+| --- | --- |
+| `?gpu=off` | Every card surface off, so the garage draws on the processor. |
+| `?garage=2d`, `?garage=gpu` | The garage alone, off or forced on (even where WebGL would run in software). |
+| `?perf` | The site's meter adds a line for the garage: on or off, the weak-card level, the typical gap between frames and the density. |
+
+A weak card is handled by the gaps between the garage's own frames, never by reading pixels back: smoothing off first, then half resolution on the surface; a step that does not help is undone.
+
+The processor drawing keeps the compromises it made for speed. On the card each can be taken out, but each one changes the look, so none is on by default. Until Brandon has seen the pictures (hub #537), a preview switch turns them on, remembered for the visit:
+
+| Row | Switch name | What it takes out |
+| --- | --- | --- |
+| Elevations | `elevations` | The fixed 830 by 388 sheet stretched to the page; the sheet is drawn at the screen's own density. |
+| Pan | `pan` | Panning to a selection enlarges a captured image for 350 ms; real frames are drawn instead. |
+| Zoom | `zoom` | Zooming to a part fades between two frozen images; the incoming view is drawn live. |
+| Bulbs | `bulbs` | The headlamp and fog-lamp bulbs, and the oil pump's sprockets and chain, at their full counts. |
+| Light | `light` | Paint lit per corner and blended across the face; lit per pixel instead. |
+| Textile | `textile` | The SL's wind deflector as a flat tint; a filtered, mipmapped weave instead. |
+| Density | `density` | The pixel density capped at 2; the device's own (as the card's largest buffer allows) instead. |
+
+Add `?garage-full=pan,light` (any rows, comma separated), `?garage-full=all` or `?garage-full=off`. A row applies only while the surface is on the card.
+
 ## Run
 
 Serve the extracted project root with `python3 -m http.server 8000`, then open `/garage/`. The source bundle includes the shared styles. ES modules require HTTP; do not open HTML using `file://`.

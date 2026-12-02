@@ -1,4 +1,5 @@
 import {h4SupplierDrawing,drawH3,h3Components} from './g500-halogen-bulbs.js';
+import {fullDetail} from './gpu-detail.js';
 import {glazingFace} from './surface-materials.js';
 // 2002 U.S. G500. Local lamp coordinates are width, height, and outward depth.
 // The manual supplies the individual parts. Their dimensions are illustrative.
@@ -210,7 +211,7 @@ export function frontWingAndFog(r,side){
       r.polygon([face(...rim[i],.008),face(...rim[j],.008),face(...neck[j],-.050),face(...neck[i],-.050)],shade,false);
     }
     const bulb=(u,v,d)=>face(u/1000,v/1000,-.050+d/1000);
-    for(const key of h3Components)drawH3(r,bulb,key,true);
+    for(const key of h3Components)drawH3(r,bulb,key,!fullDetail('bulbs'));
     ribbedLens(r,inset(face,.010),.219,.081,.014,r.lights?'clear':'smoke',12,.12,.36);
   });
   const top=(u,v,d)=>[G500_FRONT+.250+u,side*.786+v,1.240+d];

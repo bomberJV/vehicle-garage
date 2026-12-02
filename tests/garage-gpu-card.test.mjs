@@ -55,12 +55,15 @@ test('the garage opens its surface through studioCard when the module is there, 
 test('the module is asked for depth, the garage\'s name and its callbacks',()=>{
   fakeDocument([]);
   try{
-    let seen;
+    let seen,hits=[];
     globalThis.studioCard={context:(canvas,options)=>{seen=options;return null;}};
-    const lost=()=>{},restored=()=>{};
-    openDepthSurface({},{smooth:false,lost,restored});
+    const lost=()=>hits.push('lost'),restored=()=>hits.push('restored');
+    const target={};
+    openDepthSurface(target,{smooth:false,lost,restored});
     assert.equal(seen.name,'garage');assert.equal(seen.smooth,false);assert.equal(seen.options.depth,true);
-    assert.equal(seen.lost,lost);assert.equal(seen.restored,restored);
+    // The callbacks speak only for the current surface; an earlier one's events are ignored.
+    seen.lost();seen.restored();assert.deepEqual(hits,['lost','restored']);
+    const stale=seen;target.surface={};stale.lost();assert.deepEqual(hits,['lost','restored']);
   }finally{delete globalThis.studioCard;delete globalThis.document;}
 });
 

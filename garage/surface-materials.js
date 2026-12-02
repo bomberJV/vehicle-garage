@@ -299,8 +299,13 @@ function textileCoordinates(face){
 // buffers the draws below use. Returns false, leaving target.gl null, when there is no usable card
 // (or the card is switched off); the processor drawing then takes over.
 export function openDepthSurface(target,{smooth=true,lost=null,restored=null}={}) {
-  target.surface=document.createElement('canvas');
-  const {gl,webgl2}=cardContext(target.surface,{smooth,lost,restored});
+  // The earlier context is released (WEBGL_lose_context) rather than left for the browser's limit on live
+  // contexts; its lost event is ignored, since only the current surface speaks for the card.
+  const earlier=target.gl;
+  if(earlier&&!earlier.isContextLost?.())try{earlier.getExtension('WEBGL_lose_context')?.loseContext();}catch{/* already gone */}
+  const surface=target.surface=document.createElement('canvas');
+  const current=fn=>fn?()=>{if(target.surface===surface)fn();}:null;
+  const {gl,webgl2}=cardContext(surface,{smooth,lost:current(lost),restored:current(restored)});
   target.gl=gl;target.webgl2=webgl2;target.smooth=smooth;
   // Everything held on an earlier context is gone with it.
   target.program=null;target.worldGeometry=null;target.shellTarget=null;target.checkedDepthContext=null;target.viewMatrixSet=false;

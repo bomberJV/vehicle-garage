@@ -302,6 +302,9 @@ function windMesh(r,amount){
   // The textile appears as a uniform smoke tint at vehicle scale. A single
   // optical layer avoids a flashing moiré grid while orbiting the assembly.
   glazingFace(r,corners.map(([u,v])=>p(u,v)),'#3c3935',.42);
+  // Each corner's place on the textile (across, then out from the frame), for the filtered weave the
+  // card draws under the textile row of ?garage-full (#537). The flat tint above stays for the processor.
+  const mesh=r.faces?.at(-1);if(mesh)mesh.textile={uvs:corners.map(([u,v])=>[u,v])};
 }
 function latches(r,t){
   for(const s of [-1,1]){

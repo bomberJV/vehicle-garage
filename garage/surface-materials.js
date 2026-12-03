@@ -2,7 +2,9 @@ import {faceTriangles} from './mesh-triangles.js';
 import {hasStudioFinish,studioPaintReflection,studioSurfaceFinish,planeNormal} from './studio-finish.js';
 import {glassOrder} from './glass-order.js';
 import {blueprintInk,studioTheme} from './studio-theme.js';
-import {shellTarget,bindShellTextures} from './shell-depth.js';
+import {shellTarget,bindShellTextures,shellFragmentShader} from './shell-depth.js';
+import {depthVertexShader} from './depth-vertex.js';
+import {cardContext,fullDetail} from './gpu-detail.js';
 
 // Mark a pane independently of its parent assembly. Trim and rubber remain opaque.
 export function glazingFace(r, points, color, opacity = .27) {
@@ -11,6 +13,7 @@ export function glazingFace(r, points, color, opacity = .27) {
   if (surface) surface.opacity = opacity;
 }
 
+const FLAT=0,CLEAR_COAT=1,STUDIO_PAINT=2,STUDIO_ALLOY=3,TEXTILE=4;
 const palette=new Map(),studioLight=[239,243,247];
 function rgbOf(hex){
   let rgb=palette.get(hex);
@@ -56,7 +59,7 @@ function surfaceShading(renderer,project) {
   return {eye,rgbFor,reflected};
 }
 
-function splitSurfaces(renderer,project,width,height) {
+function splitSurfaces(renderer,project,width,height,pixel=false,textile=false) {
   const opaque=[],panes=[],paneIndices=[],shell=[];
   let min=Infinity,max=-Infinity;
   const faces=renderer.hitFaces||renderer.faces;
@@ -78,22 +81,30 @@ function splitSurfaces(renderer,project,width,height) {
     min=Math.min(min,far);max=Math.max(max,near);
     if(face.ghostShell){shell.push({ps:points,rgb:rgbFor(face),opacity,indices});continue;}
     if(opacity<1){panes.push(face);paneIndices.push(indices);continue;}
-    const gradient=face.vertexColors && !renderer.blueprint && !face.highlighted ?
-      face.vertexColors.map((hex,i)=>reflected(rgbOf(hex),face.clearcoatNormals?.[i])):null;
-    opaque.push({ps:points,rgb:rgbFor(face),gradient,opacity,indices,face});
+    const painted=face.vertexColors && !renderer.blueprint && !face.highlighted;
+    // Lit per pixel (the light row): the corners keep their base colors and normals, and the
+    // fragment shader does the reflection that reflected() does here per corner.
+    const lit=pixel&&painted&&face.clearcoatNormals?{colors:face.vertexColors.map(rgbOf),normals:face.clearcoatNormals,kind:hasStudioFinish(renderer.build?.vehicle)?STUDIO_PAINT:CLEAR_COAT}:null;
+    const gradient=painted&&!lit?face.vertexColors.map((hex,i)=>reflected(rgbOf(hex),face.clearcoatNormals?.[i])):null;
+    opaque.push({ps:points,rgb:rgbFor(face),gradient,opacity,indices,face,lit});
   }
-  const glass=[];
+  const glass=[],coordinates=new Map();
   if(panes.length){
     // Depth is a linear function of position under this orthographic projection.
     const colors=panes.map(rgbFor);
     for(const item of glassOrder(panes,paneIndices,eye,renderer)){
       const face=panes[item.face];
+      let tex=null;
+      if(textile&&face.textile){
+        let at=coordinates.get(face);if(!at)coordinates.set(face,at=textileCoordinates(face));
+        tex=item.points.map(at);
+      }
       glass.push({ps:item.points.map(project),rgb:colors[item.face],gradient:null,opacity:face.opacity,
-        indices:faceTriangles(item.points)});
+        indices:faceTriangles(item.points),tex});
     }
   }
   const mid=Number.isFinite(min)?(min+max)*.5:0;
-  return {opaque,glass,shell,mid,range:Math.max((max-min)*.501,1e-7)};
+  return {opaque,glass,shell,mid,range:Math.max((max-min)*.501,1e-7),eye};
 }
 
 function composite(pixels, j, rgb, alpha) {
@@ -221,6 +232,104 @@ export function recolorHover(renderer,hit,w,h){
   renderer.ctx.drawImage(renderer.cpuSurface,0,0,w,h);return true;
 }
 
+// The textile row: a plain-weave texture, tiled and mipmapped, so the mesh reads as fabric up close and
+// as a smooth tint at vehicle scale (a flat tint was used because an unfiltered pattern shimmers).
+// Thread and gap alpha average to about 1, so the face's own opacity still sets its overall density.
+export const WEAVE_REPEAT=[91,52];  // weave cells across and out, for the SL's wind deflector (about 6 mm each)
+function weaveTexels(size=64,cell=8){
+  const data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const cx=(x%cell)+.5,cy=(y%cell)+.5,i=(x/cell|0)+(y/cell|0);
+    // A thread fills 5 of 8 texels across; its profile rounds the shading.
+    const warp=cx>1.5&&cx<6.5?Math.sin(Math.PI*(cx-1.5)/5):0,weft=cy>1.5&&cy<6.5?Math.sin(Math.PI*(cy-1.5)/5):0;
+    const overWarp=i%2===0;
+    let shade=.52,alpha=.2;
+    if(warp>0||weft>0){
+      const top=warp>0&&weft>0?(overWarp?warp:weft):Math.max(warp,weft),under=warp>0&&weft>0;
+      shade=(under?.78:.7)+.36*top;alpha=1.1;
+    }
+    const j=(y*size+x)*4;data[j]=data[j+1]=data[j+2]=Math.min(255,shade*255);data[j+3]=Math.min(255,alpha*255);
+  }
+  return data;
+}
+function weaveTexture(target){
+  const {gl}=target;
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,64,0,gl.RGBA,gl.UNSIGNED_BYTE,weaveTexels());
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+  if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(gl.getUniformLocation(target.program,'weave'),2);
+  gl.uniform2f(gl.getUniformLocation(target.program,'weaveRepeat'),WEAVE_REPEAT[0],WEAVE_REPEAT[1]);
+  target.weaveTexture=texture;target.weaveOnUniform=gl.getUniformLocation(target.program,'weaveOn');
+}
+// Weave on or off for a frame (a uniform: the branch it guards stays uniform across the screen).
+function setWeave(renderer,on){
+  if(on&&!renderer.weaveTexture)weaveTexture(renderer);
+  if((renderer.weaveOn||false)===on||!renderer.weaveOnUniform)return;
+  renderer.gl.uniform1f(renderer.weaveOnUniform,on?1:0);renderer.weaveOn=on;
+}
+// A face's weave coordinates at any point of its plane (a glass pane is split by the sort, so each
+// piece's corners are placed again): the affine map fixed by the face's own corners and their uvs.
+function textileCoordinates(face){
+  const {points,textile}=face,p0=points[0],u0=textile.uvs[0];
+  const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  let a=1;for(let i=2;i<points.length;i++)if(Math.hypot(...sub(points[i],p0))>Math.hypot(...sub(points[a],p0)))a=i;
+  const ea=sub(points[a],p0);let b=-1,best=0;
+  for(let i=1;i<points.length;i++){
+    const e=sub(points[i],p0),c=[ea[1]*e[2]-ea[2]*e[1],ea[2]*e[0]-ea[0]*e[2],ea[0]*e[1]-ea[1]*e[0]],m=Math.hypot(...c);
+    if(m>best){best=m;b=i;}
+  }
+  if(b<0)return ()=>[0,0];
+  const eb=sub(points[b],p0),ua=sub(textile.uvs[a],u0),ub=sub(textile.uvs[b],u0);
+  const g=[dot(ea,ea),dot(ea,eb),dot(eb,eb)],det=g[0]*g[2]-g[1]*g[1]||1;
+  return p=>{
+    const d=sub(p,p0),x=dot(d,ea),y=dot(d,eb),s=(x*g[2]-y*g[1])/det,t=(y*g[0]-x*g[1])/det;
+    return [u0[0]+s*ua[0]+t*ub[0],u0[1]+s*ua[1]+t*ub[1]];
+  };
+}
+
+// Opens the depth surface on `target` (the workbench renderer, or the factory elevation's own
+// holder): an off-screen canvas, its WebGL context through the card module, the program and the
+// buffers the draws below use. Returns false, leaving target.gl null, when there is no usable card
+// (or the card is switched off); the processor drawing then takes over.
+export function openDepthSurface(target,{smooth=true,lost=null,restored=null}={}) {
+  // The earlier context is released (WEBGL_lose_context) rather than left for the browser's limit on live
+  // contexts; its lost event is ignored, since only the current surface speaks for the card.
+  const earlier=target.gl;
+  if(earlier&&!earlier.isContextLost?.())try{earlier.getExtension('WEBGL_lose_context')?.loseContext();}catch{/* already gone */}
+  const surface=target.surface=document.createElement('canvas');
+  const current=fn=>fn?()=>{if(target.surface===surface)fn();}:null;
+  const {gl,webgl2}=cardContext(surface,{smooth,lost:current(lost),restored:current(restored)});
+  target.gl=gl;target.webgl2=webgl2;target.smooth=smooth;
+  // Everything held on an earlier context is gone with it.
+  target.program=null;target.worldGeometry=null;target.shellTarget=null;target.checkedDepthContext=null;target.viewMatrixSet=false;
+  if(!gl)return false;
+  const shader=(type,source)=>{const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);return sh;};
+  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,depthVertexShader));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,shellFragmentShader));gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){target.gl=null;return false;}
+  target.program=program;target.buffer=gl.createBuffer();
+  gl.useProgram(program);target.viewUniform=gl.getUniformLocation(program,'view');gl.uniformMatrix4fv(target.viewUniform,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+  target.eyeUniform=gl.getUniformLocation(program,'eye');target.eyeFragmentUniform=gl.getUniformLocation(program,'eyeF');target.lightUniform=gl.getUniformLocation(program,'lightMode');target.clipUniform=gl.getUniformLocation(program,'clip');target.shadeAttribute=gl.getAttribLocation(program,'shade');
+  if(target.shadeAttribute>=0){gl.disableVertexAttribArray(target.shadeAttribute);gl.vertexAttrib4f(target.shadeAttribute,0,0,0,0);}
+  return true;
+}
+
+// The shader's per-pixel lighting (the light row) is switched with a uniform; the program keeps its
+// last setting between frames.
+function setLight(renderer,on) {
+  if((renderer.lightOn||false)===on||!renderer.lightUniform)return;
+  renderer.gl.uniform1f(renderer.lightUniform,on?1:0);renderer.lightOn=on;
+}
+
+// The surface's pixels per CSS pixel: the draw's own density, or less on a weak card's half-resolution step.
+const surfaceDensity=(renderer,dpr)=>renderer.surfaceDensity?renderer.surfaceDensity(dpr):dpr;
+
 export function gpuDepthRender(renderer,w,h,dpr,project) {
   const {gl}=renderer;
   if(!gl||gl.isContextLost())return renderer.softwareRender(w,h,project);
@@ -235,37 +344,56 @@ export function gpuDepthRender(renderer,w,h,dpr,project) {
   if(renderer.depthBufferBits<24)return renderer.softwareRender(w,h,project);
   renderer.hoverRaster=null;
   renderer.canvas.dataset.renderer='webgl-depth';
-  const width=Math.round(w*dpr),height=Math.round(h*dpr);
+  const sd=surfaceDensity(renderer,dpr),width=Math.round(w*sd),height=Math.round(h*sd);
   if(renderer.surface.width!==width||renderer.surface.height!==height){renderer.surface.width=width;renderer.surface.height=height;}
   gl.viewport(0,0,width,height);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clearDepth(1);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.useProgram(renderer.program);
   // Screen-space vertices; an orbit frame (gpuWorldRender) may have left its camera state set.
   screenState(gl,renderer);
-  const {opaque,glass,shell,mid,range}=splitSurfaces(renderer,project,w,h);
+  // The light row: paint lit per pixel. Each vertex then carries its base color and normal.
+  const pixel=Boolean(renderer.build)&&fullDetail('light')&&Boolean(renderer.lightUniform);
+  const weave=Boolean(renderer.build)&&fullDetail('textile')&&Boolean(renderer.lightUniform);
+  setLight(renderer,pixel);setWeave(renderer,weave);
+  const {opaque,glass,shell,mid,range,eye}=splitSurfaces(renderer,project,w,h,pixel,weave);
+  const streamed=pixel||weave,stride=streamed?11:7;
   const count=surfaces=>surfaces.reduce((sum,face)=>sum+face.indices.length,0);
   const opaqueCount=count(opaque),glassCount=count(glass),shellCount=count(shell),total=opaqueCount+glassCount+shellCount;
   const target=shellCount?shellTarget(renderer,width,height):null;
   if(shellCount&&!target)return renderer.softwareRender(w,h,project);
   const capacity=total+(target?3:0);
-  if(!renderer.vertices||renderer.vertices.length<capacity*7)renderer.vertices=new Float32Array(Math.ceil(capacity*7*1.08));
+  if(!renderer.vertices||renderer.vertices.length<capacity*stride)renderer.vertices=new Float32Array(Math.ceil(capacity*stride*1.08));
   const vertices=renderer.vertices;let pos=0;
   const write=surfaces=>{
-    for(const {ps,rgb,opacity,indices,gradient} of surfaces){
+    for(const {ps,rgb,opacity,indices,gradient,lit,tex} of surfaces){
       for(const index of indices){
-        const p=ps[index],color=gradient?gradient[index]:rgb;
+        const p=ps[index],color=lit?lit.colors[index]:gradient?gradient[index]:rgb;
         vertices[pos++]=p.x/w*2-1;vertices[pos++]=1-p.y/h*2;vertices[pos++]=(mid-p.depth)/range;
         vertices[pos++]=color[0]/255;vertices[pos++]=color[1]/255;vertices[pos++]=color[2]/255;vertices[pos++]=opacity;
+        if(streamed){
+          const n=lit?.normals[index],uv=tex?.[index];
+          if(n){vertices[pos++]=n[0];vertices[pos++]=n[1];vertices[pos++]=n[2];vertices[pos++]=lit.kind;}
+          else if(uv){vertices[pos++]=uv[0];vertices[pos++]=uv[1];vertices[pos++]=0;vertices[pos++]=TEXTILE;}
+          else{vertices[pos++]=0;vertices[pos++]=0;vertices[pos++]=0;vertices[pos++]=FLAT;}
+        }
       }
     }
   };
   write(opaque);write(glass);write(shell);
   if(target){
     // A single screen-covering triangle applies the nearest shell once, including shared/coplanar faces.
-    vertices.set([-1,-1,0,0,0,0,1, 3,-1,0,0,0,0,1, -1,3,0,0,0,0,1],pos);pos+=21;
+    vertices.set(streamed?[-1,-1,0,0,0,0,1,0,0,0,0, 3,-1,0,0,0,0,1,0,0,0,0, -1,3,0,0,0,0,1,0,0,0,0]:[-1,-1,0,0,0,0,1, 3,-1,0,0,0,0,1, -1,3,0,0,0,0,1],pos);pos+=3*stride;
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffer);gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,pos),gl.DYNAMIC_DRAW);
   for(const [name,size,offset] of [['position',3,0],['color',4,12]]){
-    const loc=gl.getAttribLocation(renderer.program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,28,offset);
+    const loc=gl.getAttribLocation(renderer.program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,stride*4,offset);
+  }
+  if(streamed){
+    // The eye vector the fragment shader lights with, and the normal and kind per vertex.
+    const length=Math.hypot(...eye)||1;
+    gl.uniform3f(renderer.eyeFragmentUniform,eye[0]/length,eye[1]/length,eye[2]/length);
+    gl.enableVertexAttribArray(renderer.shadeAttribute);gl.vertexAttribPointer(renderer.shadeAttribute,4,gl.FLOAT,false,stride*4,28);renderer.shadeStreamed=true;
+  }else if(renderer.shadeStreamed){
+    gl.disableVertexAttribArray(renderer.shadeAttribute);gl.vertexAttrib4f(renderer.shadeAttribute,0,0,0,0);renderer.shadeStreamed=false;
   }
   gl.disable(gl.BLEND);
   if(target){
@@ -306,7 +434,6 @@ export function gpuDepthRender(renderer,w,h,dpr,project) {
 // plane; the shader lights the paint. Glass is still sorted and projected here each frame, as in
 // gpuDepthRender.
 const IDENTITY=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
-const FLAT=0,CLEAR_COAT=1,STUDIO_PAINT=2,STUDIO_ALLOY=3;
 
 // A part drag (drag-frame.js) passes the dragged part's key: its faces go last in the opaque and
 // shell ranges and in a list of their own, so a frame can draw them with their own offset.
@@ -410,9 +537,15 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
   const {gl}=renderer;
   renderer.hoverRaster=null;
   renderer.canvas.dataset.renderer='webgl-depth';
-  const width=Math.round(w*dpr),height=Math.round(h*dpr);
+  const sd=surfaceDensity(renderer,dpr),width=Math.round(w*sd),height=Math.round(h*sd);
   if(renderer.surface.width!==width||renderer.surface.height!==height){renderer.surface.width=width;renderer.surface.height=height;}
   const cut=renderer.deferredSection,motion=renderer.dragMotion||null;
+  const pixelLit=Boolean(renderer.build)&&fullDetail('light')&&Boolean(renderer.lightUniform);
+  setLight(renderer,pixelLit);
+  // The textile row streams the weave coordinates with the glass; the light row's normals come from the resident geometry.
+  const weave=Boolean(renderer.build)&&fullDetail('textile')&&Boolean(renderer.lightUniform),coordinates=new Map();
+  setWeave(renderer,weave);
+  const stride=weave?11:7;
   const geo=worldGeometry(renderer,gl,renderer.faces,motion?.key??null);
   const target=geo.shellCount?shellTarget(renderer,width,height):null;
   if(geo.shellCount&&!target)return renderer.softwareRender(w,h,project);
@@ -444,7 +577,12 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     const paneColors=panes.map(rgbFor);
     for(const item of glassOrder(panes,indices,eye,state)){
       const face=panes[item.face];
-      glass.push({points:item.points,rgb:paneColors[item.face],opacity:face.opacity,indices:faceTriangles(item.points)});
+      let tex=null;
+      if(weave&&face.textile){
+        let at=coordinates.get(face);if(!at)coordinates.set(face,at=textileCoordinates(face));
+        tex=item.points.map(at);
+      }
+      glass.push({points:item.points,rgb:paneColors[item.face],opacity:face.opacity,indices:faceTriangles(item.points),tex});
     }
     return glass;
   };
@@ -453,14 +591,19 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
   const count=surfaces=>surfaces.reduce((sum,surface)=>sum+surface.indices.length,0);
   const stillGlassCount=count(glass),glassCount=stillGlassCount+count(movingGlass);
   const capacity=glassCount+(target?3:0);
-  if(!renderer.vertices||renderer.vertices.length<capacity*7)renderer.vertices=new Float32Array(Math.ceil(capacity*7*1.08));
+  if(!renderer.vertices||renderer.vertices.length<capacity*stride)renderer.vertices=new Float32Array(Math.ceil(capacity*stride*1.08));
   const vertices=renderer.vertices;
-  for(const {points,rgb,opacity,indices} of glass.concat(movingGlass))for(const index of indices){
+  for(const {points,rgb,opacity,indices,tex} of glass.concat(movingGlass))for(const index of indices){
     const p=points[index];
     vertices[pos++]=p[0];vertices[pos++]=p[1];vertices[pos++]=p[2];
     vertices[pos++]=rgb[0]/255;vertices[pos++]=rgb[1]/255;vertices[pos++]=rgb[2]/255;vertices[pos++]=opacity;
+    if(weave){
+      const uv=tex?.[index];
+      if(uv){vertices[pos++]=uv[0];vertices[pos++]=uv[1];vertices[pos++]=0;vertices[pos++]=TEXTILE;}
+      else{vertices[pos++]=0;vertices[pos++]=0;vertices[pos++]=0;vertices[pos++]=FLAT;}
+    }
   }
-  if(target){vertices.set([-1,-1,0,0,0,0,1, 3,-1,0,0,0,0,1, -1,3,0,0,0,0,1],pos);pos+=21;}
+  if(target){vertices.set(weave?[-1,-1,0,0,0,0,1,0,0,0,0, 3,-1,0,0,0,0,1,0,0,0,0, -1,3,0,0,0,0,1,0,0,0,0]:[-1,-1,0,0,0,0,1, 3,-1,0,0,0,0,1, -1,3,0,0,0,0,1],pos);pos+=3*stride;}
   if(pos){gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffer);gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,pos),gl.DYNAMIC_DRAW);}
   // World to clip space: x and y from the camera fit, z from the depth range.
   const world=new Float32Array([
@@ -483,6 +626,7 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
   const resident=()=>{
     view(world);renderer.viewMatrixSet=true;
     gl.uniform3f(renderer.eyeUniform,N[0]/length,N[1]/length,N[2]/length);
+    if(pixelLit)gl.uniform3f(renderer.eyeFragmentUniform,N[0]/length,N[1]/length,N[2]/length);
     // The kept side is (p[axis] - limit) * sign <= 0; the shader discards where it is positive.
     if(cut){const plane=[0,0,0];plane[cut.axis]=cut.sign;gl.uniform4f(renderer.clipUniform,plane[0],plane[1],plane[2],-cut.limit*cut.sign);}
     else gl.uniform4f(renderer.clipUniform,0,0,0,0);
@@ -492,16 +636,20 @@ export function gpuWorldRender(renderer,w,h,dpr,project,transform) {
     gl.bindBuffer(gl.ARRAY_BUFFER,geo.shadeBuffer);gl.vertexAttribPointer(shade,4,gl.FLOAT,false,16,0);
   };
   // Glass: the frame's buffer, still in world space, lit as given.
-  const panesInWorld=()=>{
-    gl.disableVertexAttribArray(shade);gl.vertexAttrib4f(shade,0,0,0,0);
+  const frameBuffer=()=>{
     gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffer);
-    gl.vertexAttribPointer(position,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,28,12);
+    gl.vertexAttribPointer(position,3,gl.FLOAT,false,stride*4,0);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,stride*4,12);
+    if(weave){gl.enableVertexAttribArray(shade);gl.vertexAttribPointer(shade,4,gl.FLOAT,false,stride*4,28);renderer.shadeStreamed=true;}
+    else{gl.disableVertexAttribArray(shade);gl.vertexAttrib4f(shade,0,0,0,0);}
+  };
+  const panesInWorld=()=>{
+    if(!weave){gl.disableVertexAttribArray(shade);gl.vertexAttrib4f(shade,0,0,0,0);}
+    frameBuffer();
   };
   // The shell's overlay triangle is already in clip space.
   const screen=()=>{
     screenState(gl,renderer);
-    gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffer);
-    gl.vertexAttribPointer(position,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,28,12);
+    frameBuffer();
   };
   const {opaqueCount,shellCount,movingOpaque,movingShell}=geo;
   gl.disable(gl.BLEND);

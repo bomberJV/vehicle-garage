@@ -1,7 +1,8 @@
 import {exteriorProfiles,registeredProfilePoint,upperOutlineGap} from './exterior-profiles.js';
 import {GarageRenderer} from './render.js';
 import {DEFAULT_BUILD} from './model.js';
-import {softwareDepthRender} from './surface-materials.js';
+import {softwareDepthRender,gpuDepthRender,openDepthSurface} from './surface-materials.js';
+import {studio,fullRows} from './gpu-detail.js';
 import {dimensionStudies,measureStockMesh,coupeProfileStations} from './factory-dimensions.js';
 import {onStudioTheme} from './studio-theme.js';
 
@@ -13,8 +14,29 @@ const ink=value=>typeof pageTheme!=='undefined'?pageTheme.convert(value):value;
 
 // An elevation is a perpendicular projection of the same faces used on the workbench.
 // It has a separate stock build so opening a drawing never changes a saved setup or pose.
+// The drawing is laid out on a fixed 830 x 388 sheet. The surfaces go through the card (its own small
+// WebGL surface, kept for the visit) and fall back to the processor drawing without one.
+const SHEET={width:830,height:388};
+let sheet=null;
+function cardSheet(){
+  if(!sheet){
+    sheet={blueprint:false,softwareRender(w,h,project){return softwareDepthRender(this,w,h,project);}};
+    openDepthSurface(sheet,{restored(){sheet=null;}});
+  }
+  return sheet;
+}
+// Pixels per sheet unit. 1 keeps the sheet's own size (stretched to the page like the processor's
+// drawing); the elevations row draws it at the screen's density instead.
+function sheetDensity(canvas){
+  const card=studio();
+  if(!card||!cardSheet().gl||!fullRows().has('elevations'))return 1;
+  const shown=(canvas.clientWidth||SHEET.width)*(window.devicePixelRatio||1)/SHEET.width;
+  return Math.max(1,Math.min(shown,card.largest/SHEET.width,card.largest/SHEET.height));
+}
 function drawElevation(canvas,faces,study,view,definition,profile){
-  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+  const ctx=canvas.getContext('2d'),w=SHEET.width,h=SHEET.height,k=sheetDensity(canvas);
+  if(canvas.width!==Math.round(w*k)||canvas.height!==Math.round(h*k)){canvas.width=Math.round(w*k);canvas.height=Math.round(h*k);}
+  ctx.setTransform(k,0,0,k,0,0);
   const {min,max,ground,wheels,meters,longitudinal}=study,side=view==='side',front=view==='front';
   const horizontal=side?p=>p[0]:front?p=>-p[1]:p=>p[1];
   const display=meters=>definition.unit==='in'?(meters/.0254).toFixed(1)+' in':format(Math.round(meters*1000))+' mm';
@@ -24,7 +46,9 @@ function drawElevation(canvas,faces,study,view,definition,profile){
   const project=p=>({x:x(horizontal(p)),y:base-(p[2]-ground)*scale,depth:side?-p[1]:front?-p[0]:p[0]});
   ctx.fillStyle=ink('#192320');ctx.fillRect(0,0,w,h);
   ctx.strokeStyle=ink('#4c5a52');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(25,base);ctx.lineTo(w-25,base);ctx.stroke();
-  softwareDepthRender({faces,ctx,canvas},w,h,project);
+  const surfaces=studio()?cardSheet():null;
+  if(surfaces?.gl){Object.assign(surfaces,{faces,ctx,canvas});gpuDepthRender(surfaces,w,h,k,project);}
+  else softwareDepthRender({faces,ctx,canvas},w,h,project);
   function dimension(a,b,y,label){
     const left=Math.min(a,b),right=Math.max(a,b);
     ctx.strokeStyle=ink('#a4bbad');ctx.lineWidth=1.5;ctx.beginPath();

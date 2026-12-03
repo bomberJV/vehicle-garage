@@ -3,7 +3,6 @@ import {hasStudioFinish} from './studio-finish.js';
 import {drawStudioFloor} from './studio-floor.js';
 import {studioTheme,onStudioTheme} from './studio-theme.js';
 import {drawG500SteeringLinkage$g500_steering_gear as drawG500SteeringLinkage} from './vehicle-stubs.js';
-import {shellFragmentShader} from './shell-depth.js';
 import {isWorkbenchPorsche$porsche_installed_services as isWorkbenchPorsche,drawPorscheInstalledServices$porsche_installed_services as drawPorscheInstalledServices} from './vehicle-stubs.js';
 import {drawE46WheelAndTire$e46_wheels as drawE46WheelAndTire} from './vehicle-stubs.js';
 import {drawG500InstalledCaliper$g500_rotors as drawG500InstalledCaliper} from './vehicle-stubs.js';
@@ -26,7 +25,7 @@ import {motionEnvelope} from './motion-envelope.js';
 import {sectionFaces,sectionLimit} from './section-plane.js';
 import {faceTriangles} from './mesh-triangles.js';
 import {getCabinFloor,drawCabinFloor} from './floor-trim.js';
-import {softwareDepthRender,gpuDepthRender,gpuWorldRender,prepareWorldGeometry,recolorHover} from './surface-materials.js';
+import {softwareDepthRender,gpuDepthRender,gpuWorldRender,prepareWorldGeometry,recolorHover,openDepthSurface} from './surface-materials.js';
 import {origin, planSeparation, displaced, intersects, allowedTravel, slidingTravel, sampleMotion} from './exploded-layout.js';
 import {planTravel,offsetAt} from './explosion-travel.js';
 import {bindViewerInput,refreshPointerHover} from './viewer-input.js';
@@ -49,7 +48,7 @@ import {baseVehicle} from './vehicle-variants.js';
 import {PROBES,paintModel} from './paint-preview.js';
 import {canOrbitFast,orbitFrame} from './orbit-frame.js';
 import {canDragFast,dragSceneHolds,dragFrame} from './drag-frame.js';
-import {depthVertexShader} from './depth-vertex.js';
+import {studio,setCardOn,fullDetail,SURFACE} from './gpu-detail.js';
 const shade=(hex,f)=>{const h=hex.replace('#','');return '#'+[0,2,4].map(i=>Math.min(255,Math.max(0,Math.round(parseInt(h.slice(i,i+2),16)*f))).toString(16).padStart(2,'0')).join('');};
 function physicalInstance(face){
   if(face.instance)return face.instance;
@@ -93,16 +92,46 @@ export class GarageRenderer{
    model.buildMesh();
    return model.faces;
  }
- constructor(canvas,onHotspot){onStudioTheme(()=>this.draw());this.canvas=canvas;this.ctx=canvas.getContext('2d');this.initDepthRenderer();this.onHotspot=onHotspot;this.angle=-.58;this.elevation=.24;this.zoom=1;this.blueprint=false;this.spin=false;this.lights=true;this.hotspots=true;this.dirty=true;this.points=[];this.faces=[];this.build=null;this.last=0;this.drag=null;this.inspection={assembly:null,part:null,expanded:false};this.schematic=true;this.isolate=false;this.currentPart=null;this.resize=new ResizeObserver(()=>this.draw());this.resize.observe(canvas);this.partPositions=new Map();this.mechanismPhase=0;
+ constructor(canvas,onHotspot){onStudioTheme(()=>this.draw());this.canvas=canvas;this.ctx=canvas.getContext('2d');this.initDepthRenderer();this.startCardPacing();this.onHotspot=onHotspot;this.angle=-.58;this.elevation=.24;this.zoom=1;this.blueprint=false;this.spin=false;this.lights=true;this.hotspots=true;this.dirty=true;this.points=[];this.faces=[];this.build=null;this.last=0;this.drag=null;this.inspection={assembly:null,part:null,expanded:false};this.schematic=true;this.isolate=false;this.currentPart=null;this.resize=new ResizeObserver(()=>this.draw());this.resize.observe(canvas);this.partPositions=new Map();this.mechanismPhase=0;
  this.reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  this.cacheDraws=true;bindViewerInput(this);this.watchVisibility(canvas);}
- initDepthRenderer(){
- this.surface=document.createElement('canvas');const gl=this.surface.getContext('webgl',{alpha:true,depth:true,antialias:true,premultipliedAlpha:true});this.gl=gl;if(!gl)return;
- const shader=(type,source)=>{const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);return sh;};
- const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,depthVertexShader));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,shellFragmentShader));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS)){this.gl=null;return;}this.program=program;this.buffer=gl.createBuffer();
- gl.useProgram(program);this.viewUniform=gl.getUniformLocation(program,'view');gl.uniformMatrix4fv(this.viewUniform,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
- this.eyeUniform=gl.getUniformLocation(program,'eye');this.clipUniform=gl.getUniformLocation(program,'clip');this.shadeAttribute=gl.getAttribLocation(program,'shade');
- if(this.shadeAttribute>=0){gl.disableVertexAttribArray(this.shadeAttribute);gl.vertexAttrib4f(this.shadeAttribute,0,0,0,0);}
+ // The depth surface on the card (WebGL 2 through studioCard on the site). `smooth` is the weak-card
+ // step's smoothing: a context's antialiasing is fixed when it is made, so turning it off builds a new one.
+ initDepthRenderer(smooth=!(this.cardPacer?.level>=1)){
+ this.cardRebuilt=true;
+ openDepthSurface(this,{smooth,lost:()=>this.cardLost(),restored:()=>this.cardRestored()});
+ const gl=this.gl;
+ setCardOn(Boolean(gl)&&(gl.getParameter?gl.getParameter(gl.DEPTH_BITS):24)>=24);
+ }
+ // The browser took the context away: the processor drawing carries on (gpuDepthRender checks), and
+ // when it is given back the surface is built again.
+ cardLost(){setCardOn(false);}
+ cardRestored(){this.initDepthRenderer();this.completedFrame=null;this.requestDraw();}
+ // Weak-card steps (studioCard.pacer): 1 smoothing off, 2 half resolution on the surface.
+ startCardPacing(){
+   const card=studio();if(!card)return;
+   card.surface(SURFACE,()=>({on:Boolean(this.gl)&&!this.gl.isContextLost?.(),why:this.gl?'':'processor drawing',
+     level:this.cardPacer?.level??0,step:this.cardPacer?.step,typical:this.cardPacer?.info.typical,ms:null,density:this.surfaceDensityNow}));
+   // For tests and for timing on real hardware, as worldAtlas.gpu is for the globe:
+   // garageCard.level reads or pins the weak-card step; garageCard.renderer is the workbench's renderer.
+   const renderer=this;
+   globalThis.garageCard={renderer,get level(){return renderer.cardPacer?.level??0;},set level(v){renderer.cardPacer?.pin(v);},
+     get info(){return {...renderer.cardPacer?.info,level:renderer.cardLevel||0,smooth:renderer.smooth,density:renderer.surfaceDensityNow,on:Boolean(renderer.gl)};}};
+   if(!this.gl)return;
+   this.cardPacer=card.pacer({steps:['smoothing off','half resolution'],onStep:level=>this.cardStep(level)});
+ }
+ cardStep(level){
+   if(this.gl&&(level<1)!==this.smooth)this.initDepthRenderer(level<1);
+   this.cardLevel=level;this.completedFrame=null;this.alignmentKey=null;
+   if(this.gl)this.requestDraw();
+ }
+ // The surface's pixels per CSS pixel for a draw whose canvas is at `dpr`.
+ surfaceDensity(dpr){return this.surfaceDensityNow=dpr*(this.cardLevel>=2?.5:1);}
+ // The canvas's pixels per CSS pixel: 2 at most on the processor and by default, the device's own
+ // (limited by the card's largest buffer) on the card's full-density row.
+ drawDensity(w,h){
+   const dpr=window.devicePixelRatio||1,card=studio();
+   return card&&this.gl&&fullDetail('density')?card.density(w,h):Math.min(dpr,2);
  }
  softwareRender(w,h,project){return softwareDepthRender(this,w,h,project);}
  depthRender(w,h,dpr,project){
@@ -159,7 +188,7 @@ export class GarageRenderer{
    let redraw=false;
    if(!document.hidden&&!this.offscreen){
      if(this.focusPan&&!this.drag){
-       if(this.focusPan.image&&t-this.focusPan.start<350){
+       if(this.focusPan.image&&t-this.focusPan.start<350&&!fullDetail('pan')){
          this.paintPan(t);this.wake();return;
        }
        redraw=true;
@@ -235,6 +264,8 @@ export class GarageRenderer{
    ctx.setTransform(c.width/w,0,0,c.height/h,0,0);ctx.globalAlpha=1;
    if(f.done||this.reducedMotion?.matches){
      ctx.clearRect(0,0,w,h);ctx.drawImage(state.destination,0,0,w,h);this.focusTransition=null;
+     // Live frames moved the faces' screen positions: one normal frame puts picking and bounds right.
+     if(this.livePainted){this.livePainted=false;this.completedFrame=null;ctx.restore();this.draw();return;}
    }else{
      const bg=ctx.createRadialGradient(w*.52,h*.47,10,w*.52,h*.47,w*.6);
      const ground=studioTheme()[this.blueprint?'blueprint':'ground'];
@@ -242,12 +273,30 @@ export class GarageRenderer{
      ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
      const layer=focusFrameLayer(f);
      const {scale,dx,dy}=layer.transform;
+     if(layer.source==='destination'&&layer.opacity>0&&fullDetail('zoom')&&this.gl&&state.bounds!==undefined){
+       // The zoom row: the incoming view is drawn live at this camera, sharp at every scale, and
+       // fades in from the studio ground; the outgoing view is still the frozen frame.
+       ctx.restore();
+       this.liveFocus={scale,dx,dy,opacity:layer.opacity};
+       try{this.draw();}finally{this.liveFocus=null;}
+       state.acceptsDestinationPick=true;state.hitTransform={scale:1,dx:0,dy:0};this.livePainted=true;
+       return;
+     }
      ctx.globalAlpha=layer.opacity;
      if(layer.opacity>0)ctx.drawImage(state[layer.source],dx,dy,w*scale,h*scale);
      state.acceptsDestinationPick=layer.source==='destination'&&layer.opacity>0;
      state.hitTransform=f.incoming;
    }
    ctx.restore();
+ }
+ // The studio ground behind a live zoom frame, and the fade that brings the view in from it.
+ liveGround(ctx,w,h){
+   const ground=studioTheme()[this.blueprint?'blueprint':'ground'],bg=ctx.createRadialGradient(w*.52,h*.47,10,w*.52,h*.47,w*.6);
+   bg.addColorStop(0,ground[0]);bg.addColorStop(1,ground[1]);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);this.liveBackground=bg;
+ }
+ liveFade(ctx,w,h){
+   const opacity=this.liveFocus.opacity;
+   if(opacity<1&&this.liveBackground){ctx.save();ctx.globalAlpha=1-opacity;ctx.fillStyle=this.liveBackground;ctx.fillRect(0,0,w,h);ctx.restore();}
  }
  getMechanism(inspection=this.inspection){
    const detail=inspection?.detailView;
@@ -850,7 +899,7 @@ export class GarageRenderer{
  }
  this.hitFaces=this.faces;this.builtInspection=this.inspection;this.builtIsolation=this.isolate;
  }
- draw(){if(!this.build)return;const c=this.canvas,ctx=this.ctx,rect=c.getBoundingClientRect();if(!rect.width)return;this.panPick=null;const w=rect.width,h=rect.height,dpr=Math.min(window.devicePixelRatio||1,2);
+ draw(){if(!this.build)return;const c=this.canvas,ctx=this.ctx,rect=c.getBoundingClientRect();if(!rect.width)return;this.cardPacer?.take();if(this.livePainted&&!this.focusTransition){this.livePainted=false;this.completedFrame=null;}this.panPick=null;const w=rect.width,h=rect.height,dpr=this.drawDensity(rect.width,rect.height);
  const i=this.inspection||{};
  // While the section plane slides on the orbit path the GPU makes the cut (buildMesh).
  this.deferSection=Boolean(this.sectionPlane&&canOrbitFast(this,{built:false}));
@@ -880,7 +929,7 @@ export class GarageRenderer{
    this.hoverBaseFrame=baseFrame;
    this.completedFrame=frameKey;
  }
- if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const v=VEHICLES[this.build.vehicle];const scale=Math.min(w/(v.length+2.15),h/4.3)*this.zoom;this.pixelScale=scale;const {right,down,near}=cameraBasis(this.build.vehicle,this.inspection?.detailView,this.angle,this.elevation);
+ if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);if(this.liveFocus)this.liveGround(ctx,w,h);const v=VEHICLES[this.build.vehicle];const scale=Math.min(w/(v.length+2.15),h/4.3)*this.zoom;this.pixelScale=scale;const {right,down,near}=cameraBasis(this.build.vehicle,this.inspection?.detailView,this.angle,this.elevation);
  let project=([x,y,z])=>({
    x:w/2+(right[0]*x+right[1]*y)*scale,
    y:h*.65+(down[0]*x+down[1]*y+down[2]*z)*scale,
@@ -963,10 +1012,13 @@ export class GarageRenderer{
    if(hold&&!keepPlaced)this.placementFrame=null;
    const pinned=keepPlaced?hold.fit:(this.drag?.moved && this.drag.move)?(this.drag.camera??=this.lastCamera||projection):projection;
    this.lastCamera=pinned;this.pixelScale=scale*pinned.ratio;
+   // While the zoom row draws the incoming view live (liveFocus) the camera is scaled and shifted on screen.
+   const live=this.liveFocus;
    const align=q=>{
-     return {x:(q.x-pinned.cx)*pinned.ratio+w/2,y:(q.y-pinned.cy)*pinned.ratio+top+usable/2,depth:q.depth};
+     const x=(q.x-pinned.cx)*pinned.ratio+w/2,y=(q.y-pinned.cy)*pinned.ratio+top+usable/2;
+     return live?{x:x*live.scale+live.dx,y:y*live.scale+live.dy,depth:q.depth}:{x,y,depth:q.depth};
    };
-   const alignKey=JSON.stringify([pinned.cx,pinned.cy,pinned.ratio,top,usable]);
+   const alignKey=JSON.stringify([pinned.cx,pinned.cy,pinned.ratio,top,usable,live?.scale,live?.dx,live?.dy]);
    if(this.alignmentKey!==alignKey){this.alignmentKey=alignKey;this.alignedWorld=new WeakMap();}
    for(const face of this.hitFaces){
      let projected=this.alignedWorld.get(face.points);
@@ -996,15 +1048,20 @@ export class GarageRenderer{
    if(back.width!==c.width||back.height!==c.height){back.width=c.width;back.height=c.height;}
    back.getContext('2d').drawImage(c,0,0);
  }
+ const surfaceSize=()=>this.surface?this.surface.width*31+this.surface.height:0,surfaceBefore=surfaceSize();
  this.depthRender(w,h,dpr,project);
+ // A frame that resized or rebuilt the surface is left out of the weak-card gaps.
+ const rebuilt=this.cardRebuilt||surfaceBefore!==surfaceSize();this.cardRebuilt=false;
  if(this.hoverRaster&&this.captureHover)this.hoverRaster.baseFrame=this.hoverBaseFrame;
  this.points=[];
  this.frameLabels(w,h);
+ if(this.liveFocus){this.liveFade(ctx,w,h);if(this.gl)this.cardPacer?.frame(rebuilt);return;}
  this.saveFocusDestination();
- if(this.focusPan&&typeof document!=='undefined'&&this.canvas.getContext&&!this.focusTransition){
+ if(this.focusPan&&!fullDetail('pan')&&typeof document!=='undefined'&&this.canvas.getContext&&!this.focusTransition){
    const pan=this.focusPan,image=document.createElement('canvas');image.width=c.width;image.height=c.height;
    image.getContext('2d').drawImage(c,0,0);pan.image=image;pan.from=this.lastCamera;pan.start=performance.now();
  }
+ if(this.gl)this.cardPacer?.frame(rebuilt);
  }
  frameLabels(w,h){
    const ctx=this.ctx;ctx.fillStyle=studioTheme().label;ctx.textAlign='left';ctx.font='9px monospace';

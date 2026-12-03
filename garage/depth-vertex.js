@@ -8,7 +8,8 @@
 // (surface-materials.js), chosen per vertex by `shade.w`:
 //   0 the colour as given, 1 clear coat, 2 studio paint, 3 studio alloy;
 // `shade.xyz` is the surface normal. `cut` is positive past the section plane; the fragment
-// shader discards there.
+// shader discards there. With `lightMode` on the same lighting runs per pixel in the fragment
+// shader (shell-depth.js) from the interpolated normal, and this stage only passes it on.
 export const depthVertexShader = `
 uniform mat4 view;
 uniform vec3 eye;
@@ -16,8 +17,11 @@ uniform vec4 clip;
 attribute vec3 position;
 attribute vec4 color;
 attribute vec4 shade;
+uniform float lightMode;
 varying mediump vec4 tint;
 varying mediump float cut;
+varying mediump vec3 vNormal;
+varying mediump float vKind;
 float band(float x, float center, float width) { float t = (x - center) / width; return exp(-t * t); }
 vec3 clearCoat(vec3 base, vec3 n) {
   float facing = clamp(dot(n, eye), 0.0, 1.0);
@@ -47,9 +51,21 @@ void main() {
   gl_Position = view * vec4(position, 1.0);
   cut = dot(clip.xyz, position) + clip.w;
   vec3 rgb = color.rgb;
-  if (shade.w > 0.5) {
-    vec3 n = normalize(shade.xyz);
-    rgb = shade.w < 1.5 ? clearCoat(rgb, n) : studioPaint(rgb, n, shade.w > 2.5 ? 1.33 : 1.0);
+  vKind = 0.0;
+  vNormal = vec3(0.0);
+  if (shade.w > 3.5) {
+    // Textile: shade.xy is the place on the weave's face (a tiled, mipmapped texture in the fragment stage).
+    vKind = 4.0;
+    vNormal = shade.xyz;
+  } else if (shade.w > 0.5) {
+    if (lightMode > 0.5) {
+      // Per-pixel lighting (the light row of ?garage-full): the fragment shader does the same sum.
+      vKind = shade.w;
+      vNormal = shade.xyz;
+    } else {
+      vec3 n = normalize(shade.xyz);
+      rgb = shade.w < 1.5 ? clearCoat(rgb, n) : studioPaint(rgb, n, shade.w > 2.5 ? 1.33 : 1.0);
+    }
   }
   tint = vec4(rgb, color.a);
 }`;

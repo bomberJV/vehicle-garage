@@ -5,6 +5,7 @@ import {g500FluidAccess} from './g500-engine-bay.js';
 import {box,path,plus,metal,alloy,iron,rubber} from './road-service-geometry.js';
 import {slab} from './section-primitives.js';
 import {fluidRefs as ref} from './g500-fluid-refs.js';
+import {fullDetail} from './gpu-detail.js';
 import {g500AtfPan,g500AtfPanOutline,g500CoolerUnion} from './g500-propeller-shafts.js';
 
 const oilColor='#9c884c';
@@ -55,14 +56,16 @@ export function drawG500EngineOilPart(r,key){
   // inside the pan skin.
   const shaft=[pumpDriveX,-.030,-.074];
   t.box(-.336,-.075,-.110,-.286,.015,-.044,iron);
-  // Coarse sprockets and strands keep the engine within its face budget.
-  t.tube([pumpDriveX-.005,shaft[1],shaft[2]],[pumpDriveX+.005,shaft[1],shaft[2]],.034,.008,metal,10);
-  t.tube([pumpDriveX-.005,0,0],[pumpDriveX+.005,0,0],.024,.014,metal,8);
+  // Coarse sprockets and strands keep the engine within its face budget. On the card (the bulbs row
+  // of ?garage-full, #537) the sprockets take 24 segments and the chain's strands 8 sides.
+  const full=fullDetail('bulbs');
+  t.tube([pumpDriveX-.005,shaft[1],shaft[2]],[pumpDriveX+.005,shaft[1],shaft[2]],.034,.008,metal,full?24:10);
+  t.tube([pumpDriveX-.005,0,0],[pumpDriveX+.005,0,0],.024,.014,metal,full?24:8);
   // The two chain strands are the outer tangents of the sprockets.
   const run=Math.hypot(shaft[1],shaft[2]),ny=-shaft[2]/run,nz=shaft[1]/run,lean=(.034-.024)/run;
   for(const side of [-1,1]){
    const along=Math.sqrt(1-lean*lean),oy=side*ny*along-lean*shaft[1]/run,oz=side*nz*along-lean*shaft[2]/run;
-   t.route([[pumpDriveX,.024*oy,.024*oz],[pumpDriveX,shaft[1]+.034*oy,shaft[2]+.034*oz]],.004,metal,4);
+   t.route([[pumpDriveX,.024*oy,.024*oz],[pumpDriveX,shaft[1]+.034*oy,shaft[2]+.034*oz]],.004,metal,full?8:4);
   }
  }else if(key==='oil-pickup'){
   // The suction pipe leaves the pump's rear face square, 1 mm proud of it.

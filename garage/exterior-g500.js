@@ -1,4 +1,5 @@
 import {drawFrontBumperFittings,drawHeadlampWasher,drawParkingPilot,drawRearPlatePanel} from './g500-end-fittings.js';
+import {fullDetail} from './gpu-detail.js';
 import {radiatorGrille,moldedHeadlampPanel,wingFlare,wingIntake} from './g500-panel-shapes.js';
 import {drawGutterRack} from './accessory-racks.js';
 import {G500_FRONT,sideLighting,rearBumperLight,frontWingAndFog,rearCornerLamp,bumperSkin,lampRefs} from './g500-lamps.js';
@@ -267,7 +268,7 @@ function nose(r,paint) {
       r.tag('lighting.reflector',()=>reflectorBowl(r,(u,v,d)=>[front-d,y+u,1.001+v],.137,-.019,.073,r.lights,false,halogen));
       r.tag('lighting.h4-'+(side<0?'left':'right'),()=>{
         const fitted=(u,v,d)=>[front+.018-d/1000,y+u/1000,1.001+v/1000];
-        for(const key of h4Components)drawH4(r,fitted,key,true);
+        for(const key of h4Components)drawH4(r,fitted,key,!fullDetail('bulbs'));
       });
       r.tag('lighting.headlamp',()=>{
         // Photographed 2002 US trucks: a clear, smooth glass lens. The

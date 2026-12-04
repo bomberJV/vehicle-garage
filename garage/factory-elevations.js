@@ -104,6 +104,7 @@ export function enableFactoryElevations(selectedVehicle){
   function showView(next){
     const definition=dimensionStudies[loadedVehicle];
     view=next;
+    if(!definition||!stock)return;   // nothing measured yet: the drawing opens on this view
     for(const b of dialog.querySelectorAll('[data-elevation]'))b.setAttribute('aria-pressed',String(b.dataset.elevation===view));
     const profile=exteriorProfiles[loadedVehicle]||(loadedVehicle==='bmw325ci'?'coupe':null);
     const offered=Boolean(profile)&&view==='side';

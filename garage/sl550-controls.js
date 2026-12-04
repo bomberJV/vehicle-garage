@@ -25,7 +25,9 @@ export function bindSLControls(read,apply,inspect){
     for(const [value,name] of Object.entries(id==='massage'?programs:levels))select.add(new Option(name,value));
     select.addEventListener('change',()=>{
       const b=read(),which=side.value;
-      apply({slComfort:{...b.slComfort,[which]:{...b.slComfort[which],[id]:id==='massage'?select.value:Number(select.value)}}});
+      if(b.vehicle!=='sl550')return;   // the panel is hidden; another vehicle's build has no seats to set
+      const comfort=slOptions(b).slComfort;
+      apply({slComfort:{...comfort,[which]:{...comfort[which],[id]:id==='massage'?select.value:Number(select.value)}}});
     });
     inputs[id]=select;wrap.append(select);byId('sl-seat-controls').append(wrap);
   }

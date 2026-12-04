@@ -29,9 +29,15 @@ function framePoints(faces, engineFocus) {
 
 // Whether this frame can be drawn on the fast path; the full path handles everything else.
 // {built: false} asks before the mesh is built, so the face list is not yet known.
+// Rotate takes this path only for a vehicle with many faces, where projecting them all every frame
+// is what slows the spin (the G500's 106,000 faces: 11-14 fps on an iPhone 13 Pro Max, 60 on this
+// path). A small one (the Saturn V's 7,600) spins faster on the full path: 59.5 fps there, 56-57 here.
+const SPIN_ON_CARD = 15000;
+
 export function canOrbitFast(r, {built = true} = {}) {
   const gl = r.gl, state = r.inspection || {};
-  return Boolean((r.interacting || (r.spin && !r.drag)) && gl && !gl.isContextLost?.() && r.checkedDepthContext === gl && r.depthBufferBits >= 24 &&
+  const spinning = r.spin && !r.drag && (r.faces?.length || 0) > SPIN_ON_CARD;
+  return Boolean((r.interacting || spinning) && gl && !gl.isContextLost?.() && r.checkedDepthContext === gl && r.depthBufferBits >= 24 &&
     (!built || r.faces?.length) && !r.focusPan && !r.focusTransition && !r.partPositions?.size && !r.drag?.move && !r.motion &&
     !r.returnMotion && !r.placementFrame && !(state.detailView && r.activeLayout?.canExpand) &&
     !((state.expanded || r.motion) && r.activeLayout));

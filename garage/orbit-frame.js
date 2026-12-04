@@ -31,7 +31,7 @@ function framePoints(faces, engineFocus) {
 // {built: false} asks before the mesh is built, so the face list is not yet known.
 export function canOrbitFast(r, {built = true} = {}) {
   const gl = r.gl, state = r.inspection || {};
-  return Boolean(r.interacting && gl && !gl.isContextLost?.() && r.checkedDepthContext === gl && r.depthBufferBits >= 24 &&
+  return Boolean((r.interacting || (r.spin && !r.drag)) && gl && !gl.isContextLost?.() && r.checkedDepthContext === gl && r.depthBufferBits >= 24 &&
     (!built || r.faces?.length) && !r.focusPan && !r.focusTransition && !r.partPositions?.size && !r.drag?.move && !r.motion &&
     !r.returnMotion && !r.placementFrame && !(state.detailView && r.activeLayout?.canExpand) &&
     !((state.expanded || r.motion) && r.activeLayout));

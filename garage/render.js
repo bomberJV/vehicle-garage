@@ -150,6 +150,11 @@ export class GarageRenderer{
    if(this.drawRequest)return;
    this.drawRequest=requestAnimationFrame(()=>{this.drawRequest=0;this.draw();});
  }
+ // Rotate turns the camera every frame, as a drag does, so it takes the drag's path on the card
+ // (orbit-frame.js: the faces stay on the card and only the camera changes). When it stops, the
+ // full frame is drawn once more for picking and labels, as at the end of a drag.
+ get spin(){return Boolean(this.spinning);}
+ set spin(on){on=Boolean(on);const was=this.spinning;this.spinning=on;if(was&&!on&&!this.interacting)this.endInteraction(0);}
  beginInteraction(){this.interacting=true;clearTimeout(this.interactionEnd);this.interactionEnd=0;}
  endInteraction(delay=0){
    clearTimeout(this.interactionEnd);
